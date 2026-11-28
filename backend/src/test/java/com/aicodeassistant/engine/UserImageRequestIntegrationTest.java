@@ -92,7 +92,7 @@ class UserImageRequestIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "claude-sonnet-4-6", "claude-haiku-4-5", "openrouter/anthropic/claude-fable-5.2",
-            "openai/gpt-5.6-sol", "openai/gpt-6-astra", "google/gemini-4-carbon",
+            "openai/gpt-5.6-sol", "openai/gpt-6.2-astra", "google/gemini-4-neon",
             "x-ai/grok-4.7", "meta/muse-wonder-1.0", "deepseek-v4.1-flash"
     })
     void otherModelRoutesKeepUrlAttachmentsWithoutDownloading(String model) throws Exception {

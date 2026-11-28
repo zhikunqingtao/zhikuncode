@@ -26,7 +26,7 @@ class OpenAiAstraProviderTest {
     void setUp() throws IOException {
         server = new MockWebServer();
         server.start();
-        provider = provider("openai", "gpt-6-astra");
+        provider = provider("openai", "gpt-6.2-astra");
     }
 
     private OpenAiCompatibleProvider provider(String name, String model) {
@@ -43,15 +43,15 @@ class OpenAiAstraProviderTest {
 
     @Test
     void directAndGatewayModelsHaveIndependentRoutesAndCapabilities() {
-        OpenAiCompatibleProvider zenmux = provider("zenmux", "openai/gpt-6-astra");
+        OpenAiCompatibleProvider zenmux = provider("zenmux", "openai/gpt-6.2-astra");
         LlmProviderRegistry providers = new LlmProviderRegistry(List.of(provider, zenmux), new MockEnvironment());
         ModelRegistry models = new ModelRegistry(providers);
 
-        assertThat(providers.getProvider("gpt-6-astra")).isSameAs(provider);
-        assertThat(providers.getProvider("openai/gpt-6-astra")).isSameAs(zenmux);
-        assertThat(provider.supportsThinking("gpt-6-astra")).isTrue();
-        ModelCapabilities caps = models.getCapabilities("gpt-6-astra");
-        assertThat(caps.displayName()).isEqualTo("GPT-6 Astra（OpenAI）");
+        assertThat(providers.getProvider("gpt-6.2-astra")).isSameAs(provider);
+        assertThat(providers.getProvider("openai/gpt-6.2-astra")).isSameAs(zenmux);
+        assertThat(provider.supportsThinking("gpt-6.2-astra")).isTrue();
+        ModelCapabilities caps = models.getCapabilities("gpt-6.2-astra");
+        assertThat(caps.displayName()).isEqualTo("GPT-6.2 Astra（OpenAI）");
         assertThat(caps.contextWindow()).isEqualTo(1_050_000);
         assertThat(caps.maxOutputTokens()).isEqualTo(128_000);
         assertThat(caps.supportsImages()).isTrue();
@@ -64,7 +64,7 @@ class OpenAiAstraProviderTest {
         for (ThinkingConfig thinking : Arrays.asList(null, new ThinkingConfig.Disabled(),
                 new ThinkingConfig.Adaptive(), new ThinkingConfig.Enabled(1000))) {
             JsonNode body = request(List.of(Map.of("role", "user", "content", "hello")), thinking);
-            assertThat(body.path("model").asText()).isEqualTo("gpt-6-astra");
+            assertThat(body.path("model").asText()).isEqualTo("gpt-6.2-astra");
             assertThat(body.path("reasoning").path("effort").asText()).isEqualTo("max");
             assertThat(body.path("max_output_tokens").asInt()).isEqualTo(65_536);
             assertThat(body.has("temperature")).isFalse();
@@ -89,7 +89,7 @@ class OpenAiAstraProviderTest {
     void gatewayPrivateStateIsNeverReplayedToOfficialProvider() throws Exception {
         JsonNode body = request(List.of(Map.of("role", "assistant", "content", List.of(
                 Map.of("type", "text", "text", "public answer"),
-                Map.of("type", "provider_response_state", "provider", "zenmux", "model", "openai/gpt-6-astra",
+                Map.of("type", "provider_response_state", "provider", "zenmux", "model", "openai/gpt-6.2-astra",
                         "output", List.of(Map.of("type", "reasoning", "encrypted_content", "gateway-secret")))))), null);
         assertThat(body.toString()).contains("public answer", "output_text").doesNotContain("gateway-secret");
     }
@@ -98,7 +98,7 @@ class OpenAiAstraProviderTest {
         server.enqueue(new MockResponse().setHeader("Content-Type", "text/event-stream")
                 .setBody("data: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n"));
         Capture capture = new Capture();
-        provider.streamChat("gpt-6-astra", messages, "system", List.of(), 65_536,
+        provider.streamChat("gpt-6.2-astra", messages, "system", List.of(), 65_536,
                 thinking, LlmCallContext.unscoped(), capture);
         assertThat(capture.error).isNull();
         assertThat(capture.completed).isTrue();

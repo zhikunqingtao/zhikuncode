@@ -34,7 +34,7 @@ class ProviderResponseStatePersistenceTest {
                 {"type":"function_call","call_id":"c1","name":"Read","arguments":"{}"}
                 """);
         var state = new ContentBlock.ProviderResponseStateBlock(
-                "zenmux", "openai/gpt-6-astra", "summary",
+                "zenmux", "openai/gpt-6.2-astra", "summary",
                 List.of(first, second));
 
         String json = ReflectionTestUtils.invokeMethod(
@@ -47,7 +47,7 @@ class ProviderResponseStatePersistenceTest {
         ContentBlock.ProviderResponseStateBlock roundTrip =
                 (ContentBlock.ProviderResponseStateBlock) restored.getFirst();
         assertThat(roundTrip.provider()).isEqualTo("zenmux");
-        assertThat(roundTrip.model()).isEqualTo("openai/gpt-6-astra");
+        assertThat(roundTrip.model()).isEqualTo("openai/gpt-6.2-astra");
         assertThat(roundTrip.displayThinking()).isEqualTo("summary");
         assertThat(roundTrip.outputItems()).containsExactly(first, second);
         assertThat(roundTrip.outputItems().getFirst().path("encrypted_content").asText())

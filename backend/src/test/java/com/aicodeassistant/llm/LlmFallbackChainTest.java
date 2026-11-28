@@ -26,21 +26,21 @@ class LlmFallbackChainTest {
     @DisplayName("内置别名映射应包含 light/standard/premium 三级")
     void builtinAliasesShouldContainAllLevels() {
         LlmProvider provider = mock(LlmProvider.class);
-        when(provider.getDefaultModel()).thenReturn("qwen3.8-max-0902");
+        when(provider.getDefaultModel()).thenReturn("dashscope/qwen4-max");
         when(provider.getFastModel()).thenReturn("qwen-plus");
         when(provider.getProviderName()).thenReturn("test-provider");
-        when(provider.getSupportedModels()).thenReturn(List.of("qwen-plus", "qwen3.7-plus", "qwen3.8-max-0902"));
+        when(provider.getSupportedModels()).thenReturn(List.of("qwen-plus", "qwen3.7-plus", "dashscope/qwen4-max"));
 
         LlmProviderRegistry registry = new LlmProviderRegistry(
             List.of(provider), mockEnv);
 
         // 验证新别名映射（统一指向最强模型）
-        assertEquals("qwen3.8-max-0902", registry.resolveModelAlias("light"),
-            "light 应映射到 qwen3.8-max-0902");
-        assertEquals("qwen3.8-max-0902", registry.resolveModelAlias("standard"),
-            "standard 应映射到 qwen3.8-max-0902");
-        assertEquals("qwen3.8-max-0902", registry.resolveModelAlias("premium"),
-            "premium 应映射到 qwen3.8-max-0902");
+        assertEquals("dashscope/qwen4-max", registry.resolveModelAlias("light"),
+            "light 应映射到 dashscope/qwen4-max");
+        assertEquals("dashscope/qwen4-max", registry.resolveModelAlias("standard"),
+            "standard 应映射到 dashscope/qwen4-max");
+        assertEquals("dashscope/qwen4-max", registry.resolveModelAlias("premium"),
+            "premium 应映射到 dashscope/qwen4-max");
     }
 
     @Test
@@ -68,9 +68,9 @@ class LlmFallbackChainTest {
     @DisplayName("默认模型兜底策略验证")
     void defaultModelFallbackStrategy() {
         LlmProvider provider = mock(LlmProvider.class);
-        when(provider.getDefaultModel()).thenReturn("qwen3.8-max-0902");
+        when(provider.getDefaultModel()).thenReturn("dashscope/qwen4-max");
         when(provider.getProviderName()).thenReturn("test-provider");
-        when(provider.getSupportedModels()).thenReturn(List.of("qwen3.8-max-0902"));
+        when(provider.getSupportedModels()).thenReturn(List.of("dashscope/qwen4-max"));
 
         LlmProviderRegistry registry = new LlmProviderRegistry(
             List.of(provider), mockEnv);
@@ -85,9 +85,9 @@ class LlmFallbackChainTest {
     void lightweightModelFallsBackToDefault() {
         LlmProvider provider = mock(LlmProvider.class);
         when(provider.getFastModel()).thenReturn(null);
-        when(provider.getDefaultModel()).thenReturn("qwen3.8-max-0902");
+        when(provider.getDefaultModel()).thenReturn("dashscope/qwen4-max");
         when(provider.getProviderName()).thenReturn("test-provider");
-        when(provider.getSupportedModels()).thenReturn(List.of("qwen3.8-max-0902"));
+        when(provider.getSupportedModels()).thenReturn(List.of("dashscope/qwen4-max"));
 
         LlmProviderRegistry registry = new LlmProviderRegistry(
             List.of(provider), mockEnv);
@@ -100,10 +100,10 @@ class LlmFallbackChainTest {
     @DisplayName("回退层级不超过 4 级")
     void fallbackChainMaxFourLevels() {
         LlmProvider provider = mock(LlmProvider.class);
-        when(provider.getDefaultModel()).thenReturn("qwen3.8-max-0902");
+        when(provider.getDefaultModel()).thenReturn("dashscope/qwen4-max");
         when(provider.getFastModel()).thenReturn("qwen-plus");
         when(provider.getProviderName()).thenReturn("test-provider");
-        when(provider.getSupportedModels()).thenReturn(List.of("qwen-plus", "qwen3.8-max-0902"));
+        when(provider.getSupportedModels()).thenReturn(List.of("qwen-plus", "dashscope/qwen4-max"));
 
         LlmProviderRegistry registry = new LlmProviderRegistry(
             List.of(provider), mockEnv);

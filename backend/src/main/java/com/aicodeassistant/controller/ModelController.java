@@ -65,8 +65,8 @@ public class ModelController {
 
     private List<String> modelsInDisplayOrder() {
         var ids = new ArrayList<>(providerRegistry.listAvailableModels());
-        if (ids.contains(OpenRouterModels.FABLE) && ids.remove("gpt-6-astra")) {
-            ids.add(ids.indexOf(OpenRouterModels.FABLE), "gpt-6-astra");
+        if (ids.contains(OpenRouterModels.FABLE) && ids.remove("gpt-6.2-astra")) {
+            ids.add(ids.indexOf(OpenRouterModels.FABLE), "gpt-6.2-astra");
         }
         var bailian = providerRegistry.findProviderByName("dashscope-token-plan")
                 .map(LlmProvider::getSupportedModels).orElse(List.of());

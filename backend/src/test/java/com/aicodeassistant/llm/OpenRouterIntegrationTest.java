@@ -84,12 +84,12 @@ class OpenRouterIntegrationTest {
         var zenmux = new OpenAiCompatibleProvider("zenmux", new ObjectMapper(),
                 new LlmHttpProperties(new LlmHttpProperties.PoolProperties(2, 30), 10, 10, true),
                 new ApiKeyRotationManager("key"), "key", "https://zenmux.ai/api/v1",
-                "openai/gpt-6-astra", List.of("openai/gpt-6-astra", "anthropic/claude-fable-5.2"));
+                "openai/gpt-6.2-astra", List.of("openai/gpt-6.2-astra", "anthropic/claude-fable-5.2"));
         for (var order : List.of(List.of(router, zenmux), List.of(zenmux, router))) {
             var registry = new LlmProviderRegistry(order, new MockEnvironment());
             var models = new ModelRegistry(registry);
             assertThat(registry.getProvider(OpenRouterModels.FABLE)).isSameAs(router);
-            assertThat(registry.getProvider("openai/gpt-6-astra")).isSameAs(zenmux);
+            assertThat(registry.getProvider("openai/gpt-6.2-astra")).isSameAs(zenmux);
             assertThat(registry.getProvider("anthropic/claude-fable-5.2")).isSameAs(zenmux);
             assertThat(models.getContextWindowForModel(OpenRouterModels.FABLE)).isEqualTo(1000000);
             assertThat(models.getMaxOutputTokensForModel(OpenRouterModels.FABLE)).isEqualTo(128000);

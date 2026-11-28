@@ -690,7 +690,7 @@ LLM_PROVIDER_ZHIPU_API_KEY=your-zhipu-api-key-here
 # MiniMax
 LLM_PROVIDER_MINIMAX_API_KEY=your-minimax-api-key-here
 
-# ZenMux default catalog: Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / GPT-6 Astra / Gemini 4 Carbon / Grok 4.7 / Muse Wonder 1.0
+# ZenMux default catalog: Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / GPT-6.2 Astra / Gemini 4 Neon / Grok 4.7 / Muse Wonder 1.0
 # Supports comma-separated multi-key: subscription key (sk-ss-v1- prefix) first,
 # pay-as-you-go key (sk-ai-v1- prefix) as fallback; auto cooldown 15 min and switch on
 # 402 quote_exceeded / 404 model_not_available.
@@ -699,7 +699,7 @@ LLM_PROVIDER_ZENMUX_API_KEY=your-zenmux-api-key-here
 
 **Kimi Code subscription:** Configure `LLM_PROVIDER_KIMI_CODE_API_KEY`, restart, and select `k3.1-pro-highspeed`. Current configuration uses `https://api.kimi.com/coding/v1`; Moonshot uses its separate key and `kimi-k3.1-pro-highspeed`. Both streaming and synchronous requests for this subscription model explicitly send `thinking.type=enabled` and `reasoning_effort=max`. The registry declares a 1,048,576-token window and 131,072-token output ceiling, while the main loop's recommended output budget is capped at 65,536. These are application settings, not a claim that every account or request receives those limits. Subscription access and quota depend on the provider. There is no automatic cross-provider credential fallback; zero estimated token cost represents subscription accounting, not free usage. See [the official Kimi Code model documentation](https://www.kimi.com/code/docs/kimi-code/models.html), [the local registry](../backend/src/main/java/com/aicodeassistant/llm/ModelRegistry.java), and [provider configuration](../backend/src/main/resources/application.yml); historical case records retain their original Kimi K3 names.
 
-**GLM-5.3 (Bailian):** Reuses `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY`. The default catalog includes `bailian/glm-5.3`; append it to `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS` if your `.env` overrides that list, then restart. Only requests sent to Token Plan translate this local ID to the upstream `glm-5.3`; existing `glm-5.3` sessions still use direct Zhipu. Bare `glm-5.3` in the Token Plan catalog is normalized and deduplicated before registration. Streaming and synchronous calls force `enable_thinking=true`, `reasoning_effort=max`, and `clear_thinking=false`, with a **1,000,000-token** context and an accepted application output budget of 65,536 tokens (not a claim about the official output maximum). Tool calls and reasoning replay are supported; image input is disabled for this text model. Zero estimated token cost represents subscription accounting, not free usage. Verified 2026-09-21: [supported models](https://help.aliyun.com/zh/model-studio/token-plan-personal-overview), [GLM parameters](https://help.aliyun.com/zh/model-studio/glm), [official context configuration](https://help.aliyun.com/zh/model-studio/openclaw).
+**GLM-5.4 (Bailian):** Reuses `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY`. The default catalog includes `bailian/glm-5.4`; append it to `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS` if your `.env` overrides that list, then restart. Only requests sent to Token Plan translate this local ID to the upstream `glm-5.4`; existing `glm-5.4` sessions still use direct Zhipu. Bare `glm-5.4` in the Token Plan catalog is normalized and deduplicated before registration. Streaming and synchronous calls force `enable_thinking=true`, `reasoning_effort=max`, and `clear_thinking=false`, with a **1,000,000-token** context and an accepted application output budget of 65,536 tokens (not a claim about the official output maximum). Tool calls and reasoning replay are supported; image input is disabled for this text model. Zero estimated token cost represents subscription accounting, not free usage. Verified 2026-09-21: [supported models](https://help.aliyun.com/zh/model-studio/token-plan-personal-overview), [GLM parameters](https://help.aliyun.com/zh/model-studio/glm), [official context configuration](https://help.aliyun.com/zh/model-studio/openclaw).
 
 **Option B: Single-Provider Configuration (Backward Compatible)**
 
@@ -707,13 +707,13 @@ To use single-Provider mode, clear all `LLM_PROVIDER_*_API_KEY` values in `.env`
 
 | Provider | Base URL | Recommended Model | Notes |
 |----------|----------|-------------------|-------|
-| **Qwen / DashScope** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | qwen3.8-max-0902 | Pay-as-you-go Provider, direct connection in China |
-| **Alibaba Cloud Bailian Token Plan** | `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | deepseek-v4.1-flash / bailian/glm-5.3 / qwen4-max-preview | Independent `sk-sp-` key; models are labeled “Bailian”. V4.1 Flash defaults `app.model.default`, fast queries and vision fallback; the frontend initial preference remains `qwen3.8-max-0902`, with configured/session selections taking precedence |
+| **Qwen / DashScope** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | dashscope/qwen4-max | Pay-as-you-go Provider, direct connection in China |
+| **Alibaba Cloud Bailian Token Plan** | `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | deepseek-v4.1-flash / bailian/glm-5.4 / qwen4-max | Independent `sk-sp-` key; models are labeled “Bailian”. V4.1 Flash defaults `app.model.default`, fast queries and vision fallback; the frontend initial preference remains `dashscope/qwen4-max`, with configured/session selections taking precedence |
 | **DeepSeek** | `https://api.deepseek.com/v1` | deepseek-flash | Direct connection in China; DeepSeek V4.1 Flash with thinking, tool use, and native vision |
 | **Moonshot (Kimi)** | `https://api.moonshot.cn/v1` | kimi-k3.1-pro-highspeed | Separate Moonshot pay-as-you-go key; current registry includes vision and 1M context |
-| **Zhipu (GLM)** | `https://open.bigmodel.cn/api/paas/v4` | glm-5.3 | China direct access |
+| **Zhipu (GLM)** | `https://open.bigmodel.cn/api/paas/v4` | glm-5.4 | China direct access |
 | **MiniMax** | `https://api.minimax.chat/v1` | MiniMax-M3 | 1M context window |
-| **ZenMux (Multi-Model Gateway)** | `https://zenmux.ai/api/v1` | anthropic/claude-fable-5.2 / anthropic/claude-opus-5.5 / anthropic/claude-sonnet-5.5 / anthropic/claude-haiku-5.5 / openai/gpt-6-astra / google/gemini-4-carbon / x-ai/grok-4.7 / meta/muse-wonder-1.0 | Responses reasoning/tool continuation for OpenAI, Google, xAI, and Meta models · Image support |
+| **ZenMux (Multi-Model Gateway)** | `https://zenmux.ai/api/v1` | anthropic/claude-fable-5.2 / anthropic/claude-opus-5.5 / anthropic/claude-sonnet-5.5 / anthropic/claude-haiku-5.5 / openai/gpt-6.2-astra / google/gemini-4-neon / x-ai/grok-4.7 / meta/muse-wonder-1.0 | Responses reasoning/tool continuation for OpenAI, Google, xAI, and Meta models · Image support |
 | **OpenAI** | `https://api.openai.com/v1` | gpt-5.6-sol / gpt-5.4-mini | Requires international network access |
 | **Local Ollama** | `http://localhost:11434/v1` | All Ollama models (ollama/*) | Fully offline |
 
@@ -1662,7 +1662,7 @@ Each parent Run background-result wait batch has a separate default **31-minute*
 
 ### Model Selection, Authorization, and Actual Execution Status
 
-All five roles resolve models in this order: **explicit `model` parameter → parent query model → `premium` alias**. `model` can select an available model name or the `light`, `standard`, and `premium` aliases. Configure aliases under `agent.model-aliases` in `application.yml`; all three currently default to `qwen3.8-max-0902`.
+All five roles resolve models in this order: **explicit `model` parameter → parent query model → `premium` alias**. `model` can select an available model name or the `light`, `standard`, and `premium` aliases. Configure aliases under `agent.model-aliases` in `application.yml`; all three currently default to `dashscope/qwen4-max`.
 
 Child Agents use the linked root session, root Run, and agent ancestry for authorization. Matching SESSION/WORKSPACE grants can be reused according to their tool semantics and constraints; inheritance does not expand paths, commands, risk levels, or resources. Operations requiring human approval use the root session's durable interaction flow.
 
@@ -1883,7 +1883,7 @@ Use [`.env.example`](../.env.example) as the template; complete defaults are def
 | Variable | Required | Default | Description |
 |----------|:---:|---------|-------------|
 | `LLM_PROVIDER_OPENAI_API_KEY` | — | Empty | Direct OpenAI API key; leave empty to skip registering this Provider |
-| `LLM_PROVIDER_OPENAI_MODELS` | — | gpt-6-astra | Direct OpenAI models (comma-separated); routed separately from ZenMux's `openai/gpt-6-astra` |
+| `LLM_PROVIDER_OPENAI_MODELS` | — | gpt-6.2-astra | Direct OpenAI models (comma-separated); routed separately from ZenMux's `openai/gpt-6.2-astra` |
 | `LLM_PROVIDER_DASHSCOPE_API_KEY` | — | — | Qwen/DashScope API Key |
 | `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY` | — | — | Alibaba Cloud Bailian Token Plan API Key |
 | `LLM_PROVIDER_DEEPSEEK_API_KEY` | — | — | DeepSeek API Key |
@@ -1929,7 +1929,7 @@ Integration reuses the existing `llm.providers.*` → `MultiProviderConfiguratio
 
 Claude Fable 5.2 uses the existing OpenRouter key and requests `reasoning.effort=max` with `exclude=false` by default, and is not downgraded by the global thinking-off switch; These are repository request settings, not an independent guarantee of current upstream specifications or account access. Context follows the registered window, while the existing output reservation, compaction thresholds, and safety margins still apply. The per-run output budget is determined by the current runtime configuration; the table lists repository limits, not independently verified provider ceilings or the length generated every time.
 
-The `openrouter/` prefix of internal IDs is only used for routing, capabilities, sessions, and retry isolation, and is stripped when sending requests; ZenMux uses the unprefixed IDs `openai/gpt-6-astra` and `anthropic/claude-fable-5.2`. If the official raw ID `anthropic/claude-fable-5.2` appears in the OpenRouter model list, it is normalized and deduplicated at startup so registration order never decides the channel. Any other duplicate IDs are explicitly rejected as ambiguous routing.
+The `openrouter/` prefix of internal IDs is only used for routing, capabilities, sessions, and retry isolation, and is stripped when sending requests; ZenMux uses the unprefixed IDs `openai/gpt-6.2-astra` and `anthropic/claude-fable-5.2`. If the official raw ID `anthropic/claude-fable-5.2` appears in the OpenRouter model list, it is normalized and deduplicated at startup so registration order never decides the channel. Any other duplicate IDs are explicitly rejected as ambiguous routing.
 
 Streaming thinking uses the existing display events; `reasoning_details` (including signed/encrypted data) are stored in order and only replayed to subsequent requests of the same Provider and model—never reused across channels or models. The registry's pricing values are estimates; consult the provider for current billing, account limits, and context-dependent prices.
 
@@ -1941,7 +1941,7 @@ Original configuration record dated 2026-09-17; provider specifications may chan
 |----------|:---:|---------|-------------|
 | `LLM_API_KEY` | ✅ | — | API Key for your LLM provider |
 | `LLM_BASE_URL` | — | DashScope | LLM API endpoint |
-| `LLM_DEFAULT_MODEL` | — | qwen3.8-max-0902 | Default model |
+| `LLM_DEFAULT_MODEL` | — | dashscope/qwen4-max | Default model |
 | `LLM_MODELS` | — | Qwen series | Available models (comma-separated) |
 
 > If all `LLM_PROVIDER_*_API_KEY` values are empty, the system automatically falls back to single-Provider mode. Clear any placeholder values as well.
@@ -1971,11 +1971,11 @@ Original configuration record dated 2026-09-17; provider specifications may chan
 | `AGENT_TIMEOUT_MAX_WAIT_MINUTES` | — | 31 | Wait budget per batch of background Agent results, in minutes; does not change child Agent execution timeouts |
 | `ZHIKUN_COORDINATOR_MODE` | — | 0 | Feature flag, enable coordinator mode (0=off, 1=on) |
 | `ZHIKUN_DELETE_CONFIRM_CODE` | — | Empty | Optional session-deletion confirmation code; when set, deleting a session in Web requires entering this code |
-| `LLM_PROVIDER_DASHSCOPE_MODELS` | — | qwen3.8-max-0902 | DashScope available models (comma-separated) |
-| `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS` | — | deepseek-v4.1-flash,bailian/glm-5.3,qwen4-max-preview | Alibaba Cloud Bailian Token Plan models; independent from standard DashScope and direct DeepSeek settings |
+| `LLM_PROVIDER_DASHSCOPE_MODELS` | — | dashscope/qwen4-max | DashScope available models (comma-separated) |
+| `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS` | — | deepseek-v4.1-flash,bailian/glm-5.4,qwen4-max | Alibaba Cloud Bailian Token Plan models; independent from standard DashScope and direct DeepSeek settings |
 | `LLM_PROVIDER_DEEPSEEK_MODELS` | — | deepseek-flash | DeepSeek models; defaults to V4.1 Flash (comma-separated) |
 | `LLM_PROVIDER_MOONSHOT_MODELS` | — | kimi-k3.1-pro-highspeed | Moonshot available models (comma-separated) |
-| `LLM_PROVIDER_ZHIPU_MODELS` | — | glm-5.3 | Zhipu GLM available models (comma-separated) |
+| `LLM_PROVIDER_ZHIPU_MODELS` | — | glm-5.4 | Zhipu GLM available models (comma-separated) |
 
 The two background-wait variables above must reach the backend process environment. For Docker, pass them explicitly through `environment` in a Compose override; adding them only to the project `.env` does not forward them automatically.
 

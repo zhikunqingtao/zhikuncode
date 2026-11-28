@@ -29,7 +29,7 @@ class OpenAiCompatibleProviderCacheTest {
             for (String[] target : List.of(new String[]{"custom", CLAUDE},
                     new String[]{"zenmux", CLAUDE},
                     new String[]{"zenmux", "deepseek/deepseek-chat"},
-                    new String[]{"zenmux", "openai/gpt-6-astra"})) {
+                    new String[]{"zenmux", "openai/gpt-6.2-astra"})) {
                 enqueueSyncCompletion(server);
                 assertThat(localProvider(server, target[0]).chatSync(target[1], "system", "user",
                         1024, null, 10000)).isEqualTo("OK");

@@ -39,7 +39,7 @@ class OpenAiDockerConfigTest(unittest.TestCase):
         self.assertEqual(container_env.get("LLM_PROVIDER_OPENAI_API_KEY"),
                          overrides.get("LLM_PROVIDER_OPENAI_API_KEY", ""))
         self.assertEqual(container_env.get("LLM_PROVIDER_OPENAI_MODELS"),
-                         overrides.get("LLM_PROVIDER_OPENAI_MODELS") or "gpt-6-astra")
+                         overrides.get("LLM_PROVIDER_OPENAI_MODELS") or "gpt-6.2-astra")
         preflight = subprocess.run(
             ["bash", "-c", self.preflight],
             env={key: str(value or "") for key, value in container_env.items()},
@@ -49,7 +49,7 @@ class OpenAiDockerConfigTest(unittest.TestCase):
                          preflight.stdout + preflight.stderr)
 
     def test_openai_only_and_model_list(self):
-        for models in (None, "", "gpt-6-astra,fixture-model"):
+        for models in (None, "", "gpt-6.2-astra,fixture-model"):
             with self.subTest(models=models):
                 overrides = {"LLM_PROVIDER_OPENAI_API_KEY": "test-openai-fixture"}
                 if models is not None:

@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class BailianGlmIntegrationTest {
-    private static final String MODEL = BailianTokenPlanModels.GLM_53;
+    private static final String MODEL = BailianTokenPlanModels.GLM_54;
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final LlmHttpProperties HTTP = new LlmHttpProperties(
             new LlmHttpProperties.PoolProperties(2, 1), 5, 5, false);
@@ -33,18 +33,18 @@ class BailianGlmIntegrationTest {
         for (var order : List.of(providers, providers.reversed())) {
             var routes = new LlmProviderRegistry(order, new MockEnvironment());
             assertThat(routes.getProvider(MODEL).getProviderName()).isEqualTo("dashscope-token-plan");
-            assertThat(routes.getProvider("glm-5.3").getProviderName()).isEqualTo("zhipu");
+            assertThat(routes.getProvider("glm-5.4").getProviderName()).isEqualTo("zhipu");
             assertThat(routes.supportsModel("glm-5.3-flash")).isFalse();
             assertThat(routes.getProvider("deepseek-v4.1-flash").getProviderName()).isEqualTo("dashscope-token-plan");
             assertThat(routes.getProvider(MODEL).supportsThinking(MODEL)).isTrue();
             var models = new ModelRegistry(routes);
             assertThat(models.isKnownModel(MODEL)).isTrue();
-            assertThat(models.getCapabilities("glm-5.3").contextWindow()).isEqualTo(1048576);
+            assertThat(models.getCapabilities("glm-5.4").contextWindow()).isEqualTo(1048576);
             assertThat(models.getCapabilities(MODEL).supportsCache()).isTrue();
             var response = new ModelController(routes, models).listModels(null).getBody();
             assertThat(response).isNotNull();
             assertThat(response.models()).filteredOn(m -> MODEL.equals(m.id())).singleElement().satisfies(m -> {
-                assertThat(m.displayName()).isEqualTo("GLM-5.3（百炼）");
+                assertThat(m.displayName()).isEqualTo("GLM-5.4（百炼）");
                 assertThat(m.contextWindow()).isEqualTo(1000000);
                 assertThat(m.maxOutputTokens()).isEqualTo(65536);
                 assertThat(m.supportsThinking()).isTrue();
@@ -58,30 +58,30 @@ class BailianGlmIntegrationTest {
 
     @Test
     void rawSubscriptionIdIsNormalizedAndDeduplicatedWithoutChangingZhipu() {
-        var subscription = provider("dashscope-token-plan", "http://localhost/v1", "glm-5.3",
-                List.of("glm-5.3", MODEL, "deepseek-v4.1-flash"));
-        var direct = provider("zhipu", "http://localhost/v1", "glm-5.3", List.of("glm-5.3"));
+        var subscription = provider("dashscope-token-plan", "http://localhost/v1", "glm-5.4",
+                List.of("glm-5.4", MODEL, "deepseek-v4.1-flash"));
+        var direct = provider("zhipu", "http://localhost/v1", "glm-5.4", List.of("glm-5.4"));
         assertThat(subscription.getDefaultModel()).isEqualTo(MODEL);
         assertThat(subscription.getSupportedModels()).containsExactly(MODEL, "deepseek-v4.1-flash");
-        assertThat(direct.getDefaultModel()).isEqualTo("glm-5.3");
+        assertThat(direct.getDefaultModel()).isEqualTo("glm-5.4");
         var routes = new LlmProviderRegistry(List.of(subscription, direct), new MockEnvironment());
         assertThat(routes.getProvider(MODEL)).isSameAs(subscription);
-        assertThat(routes.getProvider("glm-5.3")).isSameAs(direct);
+        assertThat(routes.getProvider("glm-5.4")).isSameAs(direct);
     }
 
     @Test
     void missingSubscriptionKeyLeavesOnlyDirectGlm() throws Exception {
         var routes = new LlmProviderRegistry(configuredProviders(""), new MockEnvironment());
-        assertThat(routes.listAvailableModels()).contains("glm-5.3").doesNotContain(MODEL);
+        assertThat(routes.listAvailableModels()).contains("glm-5.4").doesNotContain(MODEL);
     }
 
     @Test
     void liveDiagnosticsNormalizeBeforeModelSelectionAndDispatch() {
         assertThat(McpModelCompatibilityLiveTest.normalizeModelIds("dashscope-token-plan",
-                List.of("glm-5.3", MODEL, "deepseek-v4.1-flash")))
+                List.of("glm-5.4", MODEL, "deepseek-v4.1-flash")))
                 .containsExactly(MODEL, "deepseek-v4.1-flash");
-        assertThat(McpModelCompatibilityLiveTest.normalizeModelIds("zhipu", List.of("glm-5.3")))
-                .containsExactly("glm-5.3");
+        assertThat(McpModelCompatibilityLiveTest.normalizeModelIds("zhipu", List.of("glm-5.4")))
+                .containsExactly("glm-5.4");
     }
 
     @Test
@@ -131,9 +131,9 @@ class BailianGlmIntegrationTest {
             assertSubscriptionBody(body);
             assertThat(body.path("stream").asBoolean()).isFalse();
             direct.enqueue(new MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"));
-            var zhipu = provider("zhipu", direct.url("/v4").toString(), "glm-5.3", List.of("glm-5.3"));
+            var zhipu = provider("zhipu", direct.url("/v4").toString(), "glm-5.4", List.of("glm-5.4"));
             var capture = new Capture();
-            zhipu.streamChat("glm-5.3", List.of(Map.of("role", "user", "content", "Reply OK")), "", List.of(), 512,
+            zhipu.streamChat("glm-5.4", List.of(Map.of("role", "user", "content", "Reply OK")), "", List.of(), 512,
                     new ThinkingConfig.Disabled(), LlmCallContext.unscoped(), capture);
             assertThat(capture.error).isNull();
             assertThat(capture.complete).isTrue();
@@ -141,7 +141,7 @@ class BailianGlmIntegrationTest {
             assertThat(directReq).isNotNull();
             assertThat(directReq.getHeader("Authorization")).isEqualTo("Bearer zhipu-key");
             var directBody = MAPPER.readTree(directReq.getBody().readUtf8());
-            assertThat(directBody.path("model").asText()).isEqualTo("glm-5.3");
+            assertThat(directBody.path("model").asText()).isEqualTo("glm-5.4");
             assertThat(directBody.path("thinking").path("type").asText()).isEqualTo("enabled");
             assertThat(directBody.path("reasoning_effort").asText()).isEqualTo("max");
             assertThat(directBody.has("enable_thinking")).isFalse();
@@ -149,7 +149,7 @@ class BailianGlmIntegrationTest {
     }
 
     private void assertSubscriptionBody(JsonNode body) {
-        assertThat(body.path("model").asText()).isEqualTo("glm-5.3");
+        assertThat(body.path("model").asText()).isEqualTo("glm-5.4");
         assertThat(body.path("enable_thinking").asBoolean()).isTrue();
         assertThat(body.path("reasoning_effort").asText()).isEqualTo("max");
         assertThat(body.path("clear_thinking").asBoolean(true)).isFalse();

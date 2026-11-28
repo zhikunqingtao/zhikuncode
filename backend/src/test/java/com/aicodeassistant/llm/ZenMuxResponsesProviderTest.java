@@ -34,7 +34,7 @@ class ZenMuxResponsesProviderTest {
                 new ApiKeyRotationManager("key"), "key",
                 server.url("/v1").toString(), "anthropic/claude-fable-5.1",
                 List.of("anthropic/claude-fable-5.1", "openai/gpt-5.6-sol",
-                        "openai/gpt-6-astra", "google/gemini-4-carbon",
+                        "openai/gpt-6.2-astra", "google/gemini-4-neon",
                         "x-ai/grok-4.7", "meta/muse-wonder-1.0"));
     }
 
@@ -52,7 +52,7 @@ class ZenMuxResponsesProviderTest {
                 Map.of("role", "assistant", "content", List.of(
                         Map.of("type", "text", "text", "duplicate projection"),
                         Map.of("type", "provider_response_state", "provider", "zenmux",
-                                "model", "openai/gpt-6-astra", "output", List.of(previous)))),
+                                "model", "openai/gpt-6.2-astra", "output", List.of(previous)))),
                 Map.of("role", "user", "content", List.of(
                         Map.of("type", "tool_result", "tool_use_id", "call-old",
                                 "content", "tool output"),
@@ -64,7 +64,7 @@ class ZenMuxResponsesProviderTest {
                 "input_schema", Map.of("type", "object", "properties", Map.of())));
         enqueue(completedFixture());
 
-        Capture capture = run("openai/gpt-6-astra", messages, tools,
+        Capture capture = run("openai/gpt-6.2-astra", messages, tools,
                 new ThinkingConfig.Adaptive());
         RecordedRequest recorded = server.takeRequest();
         JsonNode body = mapper.readTree(recorded.getBody().readUtf8());
@@ -112,7 +112,7 @@ class ZenMuxResponsesProviderTest {
     @Test
     void disabledReasoningUsesNoneAndEnabledUsesHighOnResponsesPath() throws Exception {
         enqueue(simpleCompletion());
-        run("google/gemini-4-carbon", List.of(
+        run("google/gemini-4-neon", List.of(
                 Map.of("role", "user", "content", "hello")), List.of(),
                 new ThinkingConfig.Disabled());
         JsonNode disabled = mapper.readTree(server.takeRequest().getBody().readUtf8());
@@ -128,7 +128,7 @@ class ZenMuxResponsesProviderTest {
 
     @Test
     void newCatalogModelsUseResponsesApiWithHighEffort() throws Exception {
-        for (String model : List.of("meta/muse-wonder-1.0", "google/gemini-4-carbon")) {
+        for (String model : List.of("meta/muse-wonder-1.0", "google/gemini-4-neon")) {
             enqueue(simpleCompletion());
             run(model, List.of(
                     Map.of("role", "user", "content", "hello")), List.of(),
@@ -163,7 +163,7 @@ class ZenMuxResponsesProviderTest {
         enqueue("""
                 {"type":"response.incomplete","response":{"output":[{"type":"function_call","call_id":"c1","name":"Read","arguments":"{}"}],"incomplete_details":{"reason":"max_output_tokens"}}}
                 """);
-        Capture capture = run("openai/gpt-6-astra", List.of(), List.of(),
+        Capture capture = run("openai/gpt-6.2-astra", List.of(), List.of(),
                 new ThinkingConfig.Adaptive());
 
         assertThat(capture.completed).isFalse();
@@ -177,7 +177,7 @@ class ZenMuxResponsesProviderTest {
         enqueue("""
                 {"type":"response.completed","response":{"output":[{"type":"function_call","call_id":"c1","name":"Read","arguments":"{}"},{"type":"function_call","call_id":"c2","name":"Glob","arguments":"not-json"}]}}
                 """);
-        Capture capture = run("openai/gpt-6-astra", List.of(), List.of(),
+        Capture capture = run("openai/gpt-6.2-astra", List.of(), List.of(),
                 new ThinkingConfig.Adaptive());
 
         assertThat(capture.completed).isFalse();
@@ -192,7 +192,7 @@ class ZenMuxResponsesProviderTest {
                 {"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning"}}
                 {"type":"response.failed","response":{"error":{"code":"server_error","message":"bad"}}}
                 """);
-        Capture failed = run("openai/gpt-6-astra", List.of(), List.of(),
+        Capture failed = run("openai/gpt-6.2-astra", List.of(), List.of(),
                 new ThinkingConfig.Adaptive());
         assertThat(failed.completed).isFalse();
         assertThat(failed.error).isInstanceOf(LlmApiException.class);
@@ -203,7 +203,7 @@ class ZenMuxResponsesProviderTest {
 
                 {"type":"future.extension","value":1}
                 """);
-        Capture eof = run("openai/gpt-6-astra", List.of(), List.of(),
+        Capture eof = run("openai/gpt-6.2-astra", List.of(), List.of(),
                 new ThinkingConfig.Adaptive());
         assertThat(eof.completed).isFalse();
         assertThat(assertInstanceOf(LlmApiException.class, eof.error).getMessage())

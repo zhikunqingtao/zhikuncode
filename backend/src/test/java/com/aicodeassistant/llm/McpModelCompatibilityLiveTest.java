@@ -208,7 +208,7 @@ class McpModelCompatibilityLiveTest {
                 env("LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_BASE_URL",
                         "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"),
                 "LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS",
-                "deepseek-v4.1-flash,bailian/glm-5.3,qwen4-max-preview");
+                "deepseek-v4.1-flash,bailian/glm-5.4,qwen4-max");
         addProvider(endpoints, "deepseek", "LLM_PROVIDER_DEEPSEEK_API_KEY",
                 env("LLM_PROVIDER_DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
                 "LLM_PROVIDER_DEEPSEEK_MODELS",
@@ -221,18 +221,18 @@ class McpModelCompatibilityLiveTest {
                 "LLM_PROVIDER_KIMI_CODE_MODELS", "k3.1-pro-highspeed");
         addProvider(endpoints, "zhipu", "LLM_PROVIDER_ZHIPU_API_KEY",
                 env("LLM_PROVIDER_ZHIPU_BASE_URL", "https://open.bigmodel.cn/api/paas/v4"),
-                "LLM_PROVIDER_ZHIPU_MODELS", "glm-5.3");
+                "LLM_PROVIDER_ZHIPU_MODELS", "glm-5.4");
         addProvider(endpoints, "minimax", "LLM_PROVIDER_MINIMAX_API_KEY",
                 env("LLM_PROVIDER_MINIMAX_BASE_URL", "https://api.minimax.chat/v1"),
                 "LLM_PROVIDER_MINIMAX_MODELS", "MiniMax-M3");
         addProvider(endpoints, "zenmux", "LLM_PROVIDER_ZENMUX_API_KEY",
                 env("LLM_PROVIDER_ZENMUX_BASE_URL", "https://zenmux.ai/api/v1"),
                 "LLM_PROVIDER_ZENMUX_MODELS",
-                "anthropic/claude-fable-5.2,anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,openai/gpt-6-astra,google/gemini-4-carbon,x-ai/grok-4.7,meta/muse-wonder-1.0");
+                "anthropic/claude-fable-5.2,anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,openai/gpt-6.2-astra,google/gemini-4-neon,x-ai/grok-4.7,meta/muse-wonder-1.0");
         addProvider(endpoints, "dashscope", "LLM_PROVIDER_DASHSCOPE_API_KEY",
                 env("LLM_PROVIDER_DASHSCOPE_BASE_URL",
                         "https://dashscope.aliyuncs.com/compatible-mode/v1"),
-                "LLM_PROVIDER_DASHSCOPE_MODELS", "qwen3.8-max-0902");
+                "LLM_PROVIDER_DASHSCOPE_MODELS", "dashscope/qwen4-max");
         return endpoints;
     }
 

@@ -22,9 +22,9 @@ public class ModelRegistry {
     // 内置模型映射表
     private static final Map<String, ModelCapabilities> BUILTIN_MODELS = Map.ofEntries(
         // OpenAI
-        // https://developers.openai.com/api/docs/models/gpt-6-astra (2026-11-02).
+        // https://developers.openai.com/api/docs/models/gpt-6.2-astra (2026-11-02).
         // 4 张图片为应用保守上限；费用显示为基础档 per-1k，不含长上下文加价。
-        entry("gpt-6-astra",       cacheCaps("gpt-6-astra", "GPT-6 Astra（OpenAI）", 128000, 1050000, true, true, true, 4, true, 0.010, 0.050, ModelCapabilities.ImageInputMode.URL)),
+        entry("gpt-6.2-astra",     cacheCaps("gpt-6.2-astra", "GPT-6.2 Astra（OpenAI）", 128000, 1050000, true, true, true, 4, true, 0.010, 0.050, ModelCapabilities.ImageInputMode.URL)),
         entry("gpt-5.6-sol",       caps("gpt-5.6-sol",       "GPT-5.6-Sol",      128000, 1050000, true, true, true, 10, true, 0.005, 0.03)),
         entry("gpt-5.4-mini",      caps("gpt-5.4-mini",      "GPT-5.4 Mini",     128000, 400000,  true, true, true, 10, true, 0.00075, 0.0045)),
         // Anthropic
@@ -38,12 +38,12 @@ public class ModelRegistry {
         entry("anthropic/claude-sonnet-5.5", cacheCaps("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5（ZenMux）", 64000, 1000000, true, false, true, 5, true, 0.002, 0.010, ModelCapabilities.ImageInputMode.BASE64_ONLY)),
         entry("anthropic/claude-haiku-5.5",  cacheCaps("anthropic/claude-haiku-5.5",  "Claude Haiku 5.5（ZenMux）",  64000, 1000000, true, false, true, 5, true, 0.0001, 0.0005, ModelCapabilities.ImageInputMode.BASE64_ONLY)),
         // OpenAI via ZenMux (openai/ 前缀 = zenmux 中转)
-        entry("openai/gpt-6-astra",   caps("openai/gpt-6-astra",   "GPT-6 Astra（ZenMux）",   128000, 1050000, true,  true, true, 4, true, 0.010, 0.050)),
+        entry("openai/gpt-6.2-astra", caps("openai/gpt-6.2-astra", "GPT-6.2 Astra（ZenMux）", 128000, 1050000, true,  true, true, 4, true, 0.010, 0.050)),
         // Google via ZenMux (google/ 前缀 = zenmux 中转)
-        // Gemini 4 Carbon：应用输出预算 65536；ZenMux 于 2026-11-12 展示的折后输入/输出价格为每百万 token $2/$10。
-        entry("google/gemini-4-carbon",     caps("google/gemini-4-carbon",     "Gemini 4 Carbon（ZenMux）",   65536, 1048576, true, true, true, 4, true, 0.002, 0.010)),
+        // Gemini 4 Neon：应用输出预算 65536；ZenMux 于 2026-11-12 展示的折后输入/输出价格为每百万 token $2/$10。
+        entry("google/gemini-4-neon",       caps("google/gemini-4-neon",       "Gemini 4 Neon（ZenMux）",     65536, 1048576, true, true, true, 4, true, 0.002, 0.010)),
         // xAI via ZenMux
-        // Grok 4.7：2026-09-21 核对 ZenMux 目录与 Responses 探测；价格取基础档 $2/$6 per M 换算 per-1k，≥200K 提示按 $4/$12 计且界面估算不按阶梯（同 GPT-6 Astra）。
+        // Grok 4.7：2026-09-21 核对 ZenMux 目录与 Responses 探测；价格取基础档 $2/$6 per M 换算 per-1k，≥200K 提示按 $4/$12 计且界面估算不按阶梯（同 GPT-6.2 Astra）。
         entry("x-ai/grok-4.7", caps("x-ai/grok-4.7", "xAI Grok 4.7（ZenMux）", 65536, 500000, true, true, true, 4, true, 0.002, 0.006)),
         // Meta via ZenMux (meta/ 前缀 = zenmux 中转)
         // Muse Wonder 1.0：2026-10-17 核对 ZenMux 目录与 Responses 探测（1M 上下文 / 128000 输出 / 图片 + 工具 + Responses 推理）。
@@ -69,12 +69,11 @@ public class ModelRegistry {
         entry("k3.1-pro-highspeed", new ModelCapabilities("k3.1-pro-highspeed", "Kimi K3.1 Pro Highspeed（订阅）", 131072, 1048576,
                 true, true, true, 8, true, 0.0, 0.0, 3.5, true, ModelCapabilities.ImageInputMode.BASE64_ONLY)),
         entry("qwen-turbo",        caps("qwen-turbo",        "Qwen Turbo",         8192, 1000000,  true, false, false, 0, true, 0.0003, 0.0006)),
-        entry("qwen3.8-max-0902", caps("qwen3.8-max-0902", "Qwen 3.8 Max 0902", 65536, 1000000, true, true, true, 4, true, 0.009, 0.054)),
-        // Token Plan 预览；65536 为思考与正文合计的应用预算，4 张为应用图片上限，订阅用量不折算金额。
-        entry("qwen4-max-preview", caps("qwen4-max-preview", "Qwen 4 Max Preview（百炼）", 65536, 1000000, true, true, true, 4, true, 0.0, 0.0)),
+        entry(DashScopeModels.QWEN4_MAX, DashScopeModels.capabilities(DashScopeModels.QWEN4_MAX)),
+        // Token Plan；65536 为思考与正文合计的应用预算，4 张为应用图片上限，订阅用量不折算金额。
         entry("qwen4-max", caps("qwen4-max", "Qwen 4 Max（百炼）", 65536, 1000000, true, true, true, 4, true, 0.0, 0.0)),
-        entry("glm-5.3",           caps("glm-5.3",           "GLM-5.3",            131072, 1048576,  true, true, false, 0, true, 0.001, 0.001)),
-        entry(BailianTokenPlanModels.GLM_53, BailianTokenPlanModels.capabilities(BailianTokenPlanModels.GLM_53)),
+        entry("glm-5.4",           caps("glm-5.4",           "GLM-5.4",            131072, 1048576,  true, true, false, 0, true, 0.001, 0.001)),
+        entry(BailianTokenPlanModels.GLM_54, BailianTokenPlanModels.capabilities(BailianTokenPlanModels.GLM_54)),
         // MiniMax
         entry("MiniMax-M3",       caps("MiniMax-M3",       "MiniMax M3",        16384, 1000000, true, true, true, 4, true, 0.001, 0.004)),
         // Ollama 本地

@@ -27,8 +27,8 @@ public class ModelDegradationChain {
     /** 预定义降级链 — key: 主模型, value: 按优先级排列的降级模型列表 */
     private static final Map<String, List<String>> DEGRADATION_CHAINS = Map.of(
             "claude-sonnet-4-6", List.of("deepseek-v4.1-flash", "deepseek-flash"),
-            "qwen3.8-max-0902", List.of("deepseek-v4.1-flash", "deepseek-flash"),
-            "deepseek-v4.1-flash", List.of("deepseek-flash", "qwen3.8-max-0902")
+            "dashscope/qwen4-max", List.of("deepseek-v4.1-flash", "deepseek-flash"),
+            "deepseek-v4.1-flash", List.of("deepseek-flash", "dashscope/qwen4-max")
     );
 
     /**

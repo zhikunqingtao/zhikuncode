@@ -94,7 +94,7 @@ class ProviderStateBudgetTest {
         var unknown = mapper.createObjectNode().put("type", "future_state").put("data", "x".repeat(200));
         for (var saved : List.of(
                 state("openrouter", MODEL, List.of(reasoning)),
-                state("zenmux", "openai/gpt-6-astra", List.of(reasoning)),
+                state("zenmux", "openai/gpt-6.2-astra", List.of(reasoning)),
                 state("zenmux", MODEL, List.of(unknown)),
                 state("zenmux", MODEL, List.of(reasoning, unknown)),
                 state("zenmux", MODEL, List.of(reasoning, nativeItem())))) {

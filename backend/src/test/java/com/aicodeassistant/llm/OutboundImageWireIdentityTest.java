@@ -115,11 +115,11 @@ class OutboundImageWireIdentityTest {
                             + "\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}\n\n"));
             var provider = new OpenAiCompatibleProvider("zenmux", MAPPER, HTTP,
                     new ApiKeyRotationManager("fixture-key"), "fixture-key",
-                    api.url("/v1").toString(), "openai/gpt-6-astra", List.of("openai/gpt-6-astra"),
+                    api.url("/v1").toString(), "openai/gpt-6.2-astra", List.of("openai/gpt-6.2-astra"),
                     payloadGuard());
 
             Capture capture = new Capture();
-            provider.streamChat("openai/gpt-6-astra", apiMessages, "", List.of(), 4096,
+            provider.streamChat("openai/gpt-6.2-astra", apiMessages, "", List.of(), 4096,
                     new ThinkingConfig.Adaptive(), LlmCallContext.unscoped(), capture);
 
             assertThat(capture.error).isNull();

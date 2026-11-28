@@ -69,7 +69,7 @@ class SwarmWorkerRunnerModelTest {
         return Stream.of(
                 Arguments.of(null, "kimi-k3", "kimi-k3"),
                 Arguments.of("", "deepseek-flash", "deepseek-flash"),
-                Arguments.of(" ", "qwen3.8-max-0902", "qwen3.8-max-0902"),
+                Arguments.of(" ", "dashscope/qwen4-max", "dashscope/qwen4-max"),
                 Arguments.of(null, "deepseek-v4.1-flash", "deepseek-v4.1-flash"),
                 Arguments.of("deepseek-flash", "kimi-k3", "deepseek-flash"),
                 Arguments.of("kimi-k3", null, "kimi-k3"));

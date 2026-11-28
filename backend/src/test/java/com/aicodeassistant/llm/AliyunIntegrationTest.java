@@ -47,8 +47,8 @@ class AliyunIntegrationTest {
                 new ApiKeyRotationManager(apiKey),
                 apiKey,
                 "https://dashscope.aliyuncs.com/compatible-mode/v1",
-                "qwen3.8-max-0902",
-                List.of("qwen3.8-max-0902", "qwen-max", "qwen-plus", "qwen-turbo")
+                "dashscope/qwen4-max",
+                List.of("dashscope/qwen4-max", "qwen-max", "qwen-plus", "qwen-turbo")
         );
     }
 
@@ -60,19 +60,19 @@ class AliyunIntegrationTest {
     @Test
     void testProviderConfiguration() {
         assertEquals("dashscope-test", provider.getProviderName());
-        assertEquals("qwen3.8-max-0902", provider.getDefaultModel());
-        assertTrue(provider.getSupportedModels().contains("qwen3.8-max-0902"));
+        assertEquals("dashscope/qwen4-max", provider.getDefaultModel());
+        assertTrue(provider.getSupportedModels().contains("dashscope/qwen4-max"));
         assertTrue(provider.getSupportedModels().contains("qwen-max"));
     }
 
     @Test
     void testModelCapabilities() {
-        // qwen3.8-max-0902 已迁移至 ModelRegistry.BUILTIN_MODELS，
+        // dashscope/qwen4-max 已迁移至 ModelRegistry.BUILTIN_MODELS，
         // OpenAiCompatibleProvider.getModelCapabilities 不再直接包含它，
         // 验证抛出预期的 IllegalArgumentException
         assertThrows(IllegalArgumentException.class,
-                () -> provider.getModelCapabilities("qwen3.8-max-0902"),
-                "qwen3.8-max-0902 should not be in provider MODEL_CAPABILITIES");
+                () -> provider.getModelCapabilities("dashscope/qwen4-max"),
+                "dashscope/qwen4-max should not be in provider MODEL_CAPABILITIES");
     }
 
     @Test
@@ -80,7 +80,7 @@ class AliyunIntegrationTest {
     void testSimpleChatCompletion() throws InterruptedException {
         useLiveProvider();
         // ==================== 入参 ====================
-        String model = "qwen3.8-max-0902";
+        String model = "dashscope/qwen4-max";
         String systemPrompt = "你是一个有帮助的AI助手";
         List<Map<String, Object>> messages = List.of(
                 Map.of("role", "user", "content", "你好，请用一句话介绍自己")
@@ -156,7 +156,7 @@ class AliyunIntegrationTest {
         assertNotNull(response, "Response should not be null");
         assertFalse(response.isEmpty(), "Response should not be empty");
 
-        System.out.println("✅ 阿里云百炼 qwen3.8-max-0902 真实 API 调用成功!");
+        System.out.println("✅ 阿里云百炼 dashscope/qwen4-max 真实 API 调用成功!");
     }
 
     @Test
@@ -188,7 +188,7 @@ class AliyunIntegrationTest {
 
         // When
         provider.streamChat(
-                "qwen3.8-max-0902",
+                "dashscope/qwen4-max",
                 messages,
                 "你可以使用工具来帮助用户",
                 List.of(searchTool),
@@ -227,7 +227,7 @@ class AliyunIntegrationTest {
         // qwen 模型已迁移至 ModelRegistry.BUILTIN_MODELS，
         // OpenAiCompatibleProvider 仅保留 OpenAI/DeepSeek/qwen-coder-plus 模型。
         // 验证 provider 的 supportedModels 列表配置正确
-        List<String> configuredModels = List.of("qwen3.8-max-0902", "qwen-max", "qwen-plus", "qwen-turbo");
+        List<String> configuredModels = List.of("dashscope/qwen4-max", "qwen-max", "qwen-plus", "qwen-turbo");
         for (String model : configuredModels) {
             assertTrue(provider.getSupportedModels().contains(model),
                     "Provider should list " + model + " in supported models");

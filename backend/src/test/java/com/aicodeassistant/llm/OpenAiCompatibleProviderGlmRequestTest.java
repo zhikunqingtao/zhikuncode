@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * GLM-5.3 / GLM-5.3-Flash 官方请求参数测试。
+ * GLM-5.4 / GLM-5.3-Flash 官方请求参数测试。
  * <p>
  * 官方规范（docs.bigmodel.cn/cn/guide/models/vlm/glm-5.3-flash）：
  * <ul>
@@ -40,8 +40,8 @@ class OpenAiCompatibleProviderGlmRequestTest {
                 new LlmHttpProperties.PoolProperties(2, 30), 10, 10, true);
         provider = new OpenAiCompatibleProvider(
                 "zhipu-test", objectMapper, http, new ApiKeyRotationManager("key"),
-                "key", "https://open.bigmodel.cn/api/paas/v4", "glm-5.3",
-                List.of("glm-5.3", MODEL));
+                "key", "https://open.bigmodel.cn/api/paas/v4", "glm-5.4",
+                List.of("glm-5.4", MODEL));
     }
 
     private JsonNode invokeBuildRequest(String model, List<Map<String, Object>> messages,
@@ -82,11 +82,11 @@ class OpenAiCompatibleProviderGlmRequestTest {
     }
 
     @Test
-    @DisplayName("tc003: glm-5.3 同样下发强制思考参数")
+    @DisplayName("tc003: glm-5.4 同样下发强制思考参数")
     void glm53_sameForcedThinkingParams() throws Exception {
         Map<String, Object> userMessage = Map.of(
                 "role", "user", "content", "写一个 Python 快速排序");
-        JsonNode body = invokeBuildRequest("glm-5.3", List.of(userMessage),
+        JsonNode body = invokeBuildRequest("glm-5.4", List.of(userMessage),
                 new ThinkingConfig.Enabled(10_000));
 
         assertEquals("enabled", body.path("thinking").path("type").asText());

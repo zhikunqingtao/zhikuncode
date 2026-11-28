@@ -18,13 +18,13 @@ import java.util.Set;
  *     dashscope:
  *       api-key: ${LLM_PROVIDER_DASHSCOPE_API_KEY:}
  *       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
- *       default-model: qwen3.8-max-0902
- *       models: qwen3.8-max-0902
+ *       default-model: dashscope/qwen4-max
+ *       models: dashscope/qwen4-max
  *     dashscope-token-plan:
  *       api-key: ${LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY:}
  *       base-url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
  *       default-model: deepseek-v4.1-flash
- *       models: deepseek-v4.1-flash,bailian/glm-5.3
+ *       models: deepseek-v4.1-flash,bailian/glm-5.4
  *     deepseek:
  *       api-key: ${LLM_PROVIDER_DEEPSEEK_API_KEY:}
  *       base-url: https://api.deepseek.com/v1
@@ -37,7 +37,9 @@ public record LlmProvidersProperties(
         @DefaultValue Map<String, ProviderConfig> providers
 ) {
     private static final Set<String> REMOVED_MODELS = Set.of(
-            "qwen3.8-max", "qwen3.8-flash", "kimi-for-coding", "glm-5.3-flash", "openai/gpt-5.6-sol");
+            "qwen3.8-max", "qwen3.8-flash", "kimi-for-coding", "glm-5.3-flash", "openai/gpt-5.6-sol",
+            "qwen4-max-preview", "qwen3.8-max-0902", "glm-5.3", "bailian/glm-5.3",
+            "gpt-6-astra", "openai/gpt-6-astra", "google/gemini-4-carbon");
 
     static boolean isRemovedModel(String id) {
         return id != null && REMOVED_MODELS.contains(id);

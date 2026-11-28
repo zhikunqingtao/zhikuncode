@@ -48,7 +48,7 @@ async function seedTheme(page: Page, mode: VisualTheme): Promise<void> {
                     verbose: false,
                     expandedView: false,
                     outputStyle: { availableStyles: [], activeStyleName: null },
-                    defaultModel: 'qwen3.8-max-0902',
+                    defaultModel: 'dashscope/qwen4-max',
                 },
                 version: 2,
             }));

@@ -156,7 +156,7 @@ export const useConfigStore = create<ConfigStoreState>()(
                 verbose: false,
                 expandedView: false,
                 outputStyle: { availableStyles: [] as OutputStyleDef[], activeStyleName: null as string | null },
-                defaultModel: 'qwen3.8-max-0902',
+                defaultModel: 'dashscope/qwen4-max',
 
                 setTheme: (update) => set(d => { d.theme = normalizeTheme(update, d.theme); d.themePreferenceSet = true; }),
                 resetTheme: () => set(d => { d.theme = { ...DEFAULT_THEME }; d.themePreferenceSet = true; }),

@@ -78,24 +78,24 @@ llm:
   # ===== 多 Provider 配置（推荐）=====
   # 支持同时接入多个 LLM 服务商，前端可自由切换
   providers:
-    # OpenAI 官方直连；与 ZenMux 的 openai/gpt-6-astra 独立路由。
-    # GPT-6 Astra 使用 Responses API、max 推理，支持图片和 1,050,000 token 上下文。
+    # OpenAI 官方直连；与 ZenMux 的 openai/gpt-6.2-astra 独立路由。
+    # GPT-6.2 Astra 使用 Responses API、max 推理，支持图片和 1,050,000 token 上下文。
     openai:
       api-key: ${LLM_PROVIDER_OPENAI_API_KEY:}
       base-url: https://api.openai.com/v1
-      default-model: gpt-6-astra
-      models: ${LLM_PROVIDER_OPENAI_MODELS:gpt-6-astra}
+      default-model: gpt-6.2-astra
+      models: ${LLM_PROVIDER_OPENAI_MODELS:gpt-6.2-astra}
     dashscope:
       api-key: ${LLM_PROVIDER_DASHSCOPE_API_KEY:}
       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-      default-model: qwen3.8-max-0902
-      models: ${LLM_PROVIDER_DASHSCOPE_MODELS:qwen3.8-max-0902}
+      default-model: dashscope/qwen4-max
+      models: ${LLM_PROVIDER_DASHSCOPE_MODELS:dashscope/qwen4-max}
     # 阿里云百炼 Token Plan 订阅专属端点（sk-sp- key），与上方按量计费 key 相互独立。
     dashscope-token-plan:
       api-key: ${LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY:}
       base-url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
       default-model: deepseek-v4.1-flash
-      models: ${LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS:deepseek-v4.1-flash,bailian/glm-5.3,qwen4-max-preview,qwen4-max}
+      models: ${LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS:deepseek-v4.1-flash,bailian/glm-5.4,qwen4-max}
     deepseek:
       api-key: ${LLM_PROVIDER_DEEPSEEK_API_KEY:}
       base-url: https://api.deepseek.com/v1
@@ -115,8 +115,8 @@ llm:
     zhipu:
       api-key: ${LLM_PROVIDER_ZHIPU_API_KEY:}
       base-url: https://open.bigmodel.cn/api/paas/v4
-      default-model: glm-5.3
-      models: ${LLM_PROVIDER_ZHIPU_MODELS:glm-5.3}
+      default-model: glm-5.4
+      models: ${LLM_PROVIDER_ZHIPU_MODELS:glm-5.4}
     minimax:
       api-key: ${LLM_PROVIDER_MINIMAX_API_KEY:}
       base-url: https://api.minimax.chat/v1
@@ -136,7 +136,7 @@ llm:
       api-key: ${LLM_PROVIDER_ZENMUX_API_KEY:}
       base-url: https://zenmux.ai/api/v1
       default-model: anthropic/claude-fable-5.2
-      models: ${LLM_PROVIDER_ZENMUX_MODELS:anthropic/claude-fable-5.2,anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,openai/gpt-6-astra,google/gemini-4-carbon,x-ai/grok-4.7,meta/muse-wonder-1.0}
+      models: ${LLM_PROVIDER_ZENMUX_MODELS:anthropic/claude-fable-5.2,anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,openai/gpt-6.2-astra,google/gemini-4-neon,x-ai/grok-4.7,meta/muse-wonder-1.0}
       key-selection-strategy: PRIORITY_FAILOVER
   # ===== 单 Provider 配置（向后兼容）=====
   # 如果 llm.providers 为空，回退到此配置
@@ -152,9 +152,9 @@ llm:
     #   Azure OpenAI: https://{resource}.openai.azure.com/openai/deployments/{deployment}/v1
     base-url: ${LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
     # 默认模型（各提供商模型名不同，请配合 base-url 设置）
-    default-model: ${LLM_DEFAULT_MODEL:qwen3.8-max-0902}
+    default-model: ${LLM_DEFAULT_MODEL:dashscope/qwen4-max}
     # 支持的模型列表（逗号分隔）
-    models: ${LLM_MODELS:qwen3.8-max-0902,qwen-turbo,qwen-coder-plus}
+    models: ${LLM_MODELS:dashscope/qwen4-max,qwen-turbo,qwen-coder-plus}
   http:
     pool:
       max-idle-connections: 5
@@ -177,9 +177,9 @@ agent:
     prompt-too-long-withhold: true
     media-recovery: true
   model-aliases:
-    light: qwen3.8-max-0902
-    standard: qwen3.8-max-0902
-    premium: qwen3.8-max-0902
+    light: dashscope/qwen4-max
+    standard: dashscope/qwen4-max
+    premium: dashscope/qwen4-max
 
 # 分类器模型配置（留空则按四级回退: env → 此配置 → lightweight → default）
 classifier:
@@ -340,7 +340,7 @@ app:
     # 降级链 — 按性能从高到低
     tier-chain:
       - deepseek-v4.1-flash
-      - qwen3.8-max-0902
+      - dashscope/qwen4-max
       - qwen-turbo
     # 降级时是否自动剥离 thinking blocks
     strip-thinking-on-downgrade: true
@@ -375,7 +375,7 @@ model:
       supportsToolUse: true
       supportsVision: true
       supportsStreaming: true
-    qwen3.8-max-0902:
+    dashscope/qwen4-max:
       contextWindow: 1000000
       tokenCharRatio: 2.5
       outputMaxTokens: 65536
@@ -392,11 +392,11 @@ model:
       supportsToolUse: true
       supportsVision: true
       supportsStreaming: true
-    openai/gpt-6-astra:
+    openai/gpt-6.2-astra:
       contextWindow: 1050000
       tokenCharRatio: 3.5
       outputMaxTokens: 128000
-    google/gemini-4-carbon:
+    google/gemini-4-neon:
       contextWindow: 1048576
       tokenCharRatio: 3.5
       outputMaxTokens: 65536

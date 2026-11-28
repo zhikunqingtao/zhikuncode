@@ -42,9 +42,9 @@ public class LlmProviderRegistry {
     /** 内置别名映射（模型层级别名 → 实际部署模型） */
     private static final Map<String, String> BUILTIN_ALIASES = Map.ofEntries(
             // 统一指向最强模型，取消自动降级
-            Map.entry("light", "qwen3.8-max-0902"),
-            Map.entry("standard", "qwen3.8-max-0902"),
-            Map.entry("premium", "qwen3.8-max-0902")
+            Map.entry("light", "dashscope/qwen4-max"),
+            Map.entry("standard", "dashscope/qwen4-max"),
+            Map.entry("premium", "dashscope/qwen4-max")
     );
 
     /**

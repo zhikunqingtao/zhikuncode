@@ -11,7 +11,7 @@ class ModelDegradationChainTest {
     @Test
     void otherModelsFallBackToBailianWithoutSelfFallback() {
         var chain = new ModelDegradationChain();
-        for (String model : List.of("claude-sonnet-4-6", "qwen3.8-max-0902")) {
+        for (String model : List.of("claude-sonnet-4-6", "dashscope/qwen4-max")) {
             assertEquals(BAILIAN, chain.getNextFallback(model, 0).orElseThrow());
         }
         assertEquals("deepseek-flash", chain.getNextFallback(BAILIAN, 0).orElseThrow());
@@ -23,9 +23,9 @@ class ModelDegradationChainTest {
     @Test
     void cooldownSkipsBailianWhenItIsTheFailingModel() {
         var tiers = new ModelTierService();
-        var chain = List.of(BAILIAN, "qwen3.8-max-0902", "qwen-turbo");
-        tiers.triggerCooldown("qwen3.8-max-0902", 0, "test");
-        assertEquals(BAILIAN, tiers.resolveModel("qwen3.8-max-0902", chain));
+        var chain = List.of(BAILIAN, "dashscope/qwen4-max", "qwen-turbo");
+        tiers.triggerCooldown("dashscope/qwen4-max", 0, "test");
+        assertEquals(BAILIAN, tiers.resolveModel("dashscope/qwen4-max", chain));
         tiers.triggerCooldown(BAILIAN, 0, "test");
         assertEquals("qwen-turbo", tiers.resolveModel(BAILIAN, chain));
     }

@@ -19,8 +19,8 @@ class VisionModelRouterTest {
     @Test
     void textOnlyTokenPlanModelFallsBackToAvailableDeepSeekVisionModel() {
         configureDeepSeekVisionAvailable();
-        when(modelRegistry.getCapabilities("bailian/glm-5.3"))
-                .thenReturn(textCaps("bailian/glm-5.3"));
+        when(modelRegistry.getCapabilities("bailian/glm-5.4"))
+                .thenReturn(textCaps("bailian/glm-5.4"));
         when(modelRegistry.getCapabilities("qwen3.8-max"))
                 .thenReturn(textCaps("qwen3.8-max"));
         when(providerRegistry.listAvailableModels())
@@ -28,17 +28,17 @@ class VisionModelRouterTest {
 
         LlmProvider tokenPlanProvider = mock(LlmProvider.class);
         when(tokenPlanProvider.getSupportedModels())
-                .thenReturn(List.of("qwen3.8-max", "bailian/glm-5.3"));
-        when(providerRegistry.getProvider("bailian/glm-5.3")).thenReturn(tokenPlanProvider);
+                .thenReturn(List.of("qwen3.8-max", "bailian/glm-5.4"));
+        when(providerRegistry.getProvider("bailian/glm-5.4")).thenReturn(tokenPlanProvider);
 
         assertEquals(VisionModelRouter.DEEPSEEK_VISION_MODEL,
-                router.resolveVisionModel("bailian/glm-5.3"));
+                router.resolveVisionModel("bailian/glm-5.4"));
     }
 
     @Test
     void unavailableDeepSeekVisionFallsBackToSameProviderVisionModel() {
-        when(modelRegistry.getCapabilities("bailian/glm-5.3"))
-                .thenReturn(textCaps("bailian/glm-5.3"));
+        when(modelRegistry.getCapabilities("bailian/glm-5.4"))
+                .thenReturn(textCaps("bailian/glm-5.4"));
         when(modelRegistry.getCapabilities(VisionModelRouter.DEEPSEEK_VISION_MODEL))
                 .thenReturn(imageCaps(VisionModelRouter.DEEPSEEK_VISION_MODEL));
         when(providerRegistry.getProvider(VisionModelRouter.DEEPSEEK_VISION_MODEL))
@@ -46,11 +46,11 @@ class VisionModelRouterTest {
 
         LlmProvider tokenPlanProvider = mock(LlmProvider.class);
         when(tokenPlanProvider.getSupportedModels())
-                .thenReturn(List.of("qwen3.8-max", "bailian/glm-5.3"));
-        when(providerRegistry.getProvider("bailian/glm-5.3")).thenReturn(tokenPlanProvider);
+                .thenReturn(List.of("qwen3.8-max", "bailian/glm-5.4"));
+        when(providerRegistry.getProvider("bailian/glm-5.4")).thenReturn(tokenPlanProvider);
         when(modelRegistry.getCapabilities("qwen3.8-max")).thenReturn(imageCaps("qwen3.8-max"));
 
-        assertEquals("qwen3.8-max", router.resolveVisionModel("bailian/glm-5.3"));
+        assertEquals("qwen3.8-max", router.resolveVisionModel("bailian/glm-5.4"));
     }
 
     @Test
@@ -64,12 +64,12 @@ class VisionModelRouterTest {
     @Test
     void configuredBailianFallbackTakesPriorityOverDirectDeepSeekAndSameProvider() {
         configureDeepSeekVisionAvailable();
-        when(modelRegistry.getCapabilities("bailian/glm-5.3"))
-                .thenReturn(textCaps("bailian/glm-5.3"));
+        when(modelRegistry.getCapabilities("bailian/glm-5.4"))
+                .thenReturn(textCaps("bailian/glm-5.4"));
         when(modelRegistry.getCapabilities("deepseek-v4.1-flash"))
                 .thenReturn(imageCaps("deepseek-v4.1-flash"));
         when(providerRegistry.getProvider("deepseek-v4.1-flash")).thenReturn(mock(LlmProvider.class));
-        assertEquals("deepseek-v4.1-flash", router.resolveVisionModel("bailian/glm-5.3"));
+        assertEquals("deepseek-v4.1-flash", router.resolveVisionModel("bailian/glm-5.4"));
     }
 
     @Test

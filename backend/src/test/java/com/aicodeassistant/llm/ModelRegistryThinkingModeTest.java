@@ -14,7 +14,7 @@ import static org.mockito.Mockito.lenient;
  * <p>
  * 验证目标：
  * <ul>
- *   <li>qwen3.8-max-0902: contextWindow=1000000, maxOutputTokens=65536, supportsThinking=true</li>
+ *   <li>dashscope/qwen4-max: contextWindow=1000000, maxOutputTokens=65536, supportsThinking=true</li>
  *   <li>deepseek-v4.1-flash: contextWindow=1000000, maxOutputTokens=393216, supportsThinking=true</li>
  *   <li>qwen-turbo (对照): supportsThinking=false</li>
  *   <li>deepseek-flash: V4.1 Flash 的思考、视觉、工具与上下文能力</li>
@@ -38,25 +38,25 @@ class ModelRegistryThinkingModeTest {
     }
 
     @Test
-    @DisplayName("tc001: qwen3.8-max-0902 contextWindow = 1000000")
+    @DisplayName("tc001: dashscope/qwen4-max contextWindow = 1000000")
     void tc001_qwen37Max_contextWindow1M() {
-        ModelCapabilities caps = modelRegistry.getCapabilities("qwen3.8-max-0902");
+        ModelCapabilities caps = modelRegistry.getCapabilities("dashscope/qwen4-max");
 
         assertThat(caps.contextWindow()).isEqualTo(1_000_000);
     }
 
     @Test
-    @DisplayName("tc002: qwen3.8-max-0902 maxOutputTokens = 65536")
+    @DisplayName("tc002: dashscope/qwen4-max maxOutputTokens = 65536")
     void tc002_qwen37Max_maxOutputTokens65536() {
-        ModelCapabilities caps = modelRegistry.getCapabilities("qwen3.8-max-0902");
+        ModelCapabilities caps = modelRegistry.getCapabilities("dashscope/qwen4-max");
 
         assertThat(caps.maxOutputTokens()).isEqualTo(65536);
     }
 
     @Test
-    @DisplayName("tc003: qwen3.8-max-0902 supportsThinking = true")
+    @DisplayName("tc003: dashscope/qwen4-max supportsThinking = true")
     void tc003_qwen37Max_supportsThinkingTrue() {
-        ModelCapabilities caps = modelRegistry.getCapabilities("qwen3.8-max-0902");
+        ModelCapabilities caps = modelRegistry.getCapabilities("dashscope/qwen4-max");
 
         assertThat(caps.supportsThinking()).isTrue();
     }
@@ -102,9 +102,9 @@ class ModelRegistryThinkingModeTest {
     }
 
     @Test
-    @DisplayName("tc009: getContextWindowForModel(qwen3.8-max-0902) 与 capabilities 一致")
+    @DisplayName("tc009: getContextWindowForModel(dashscope/qwen4-max) 与 capabilities 一致")
     void tc009_getContextWindowForModel_consistent() {
-        int ctx = modelRegistry.getContextWindowForModel("qwen3.8-max-0902");
+        int ctx = modelRegistry.getContextWindowForModel("dashscope/qwen4-max");
 
         assertThat(ctx).isEqualTo(1_000_000);
     }

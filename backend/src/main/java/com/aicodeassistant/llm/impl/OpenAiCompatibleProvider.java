@@ -51,8 +51,8 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     private static final MediaType JSON_MEDIA = MediaType.parse("application/json");
     private static final Set<String> ZENMUX_RESPONSES_MODELS = Set.of(
             "openai/gpt-5.6-sol",
-            "openai/gpt-6-astra",
-            "google/gemini-4-carbon",
+            "openai/gpt-6.2-astra",
+            "google/gemini-4-neon",
             "x-ai/grok-4.7",
             "meta/muse-wonder-1.0");
     /** ZenMux 订阅配额错误（402 quote_exceeded / 404 model_not_available）的 Key 冷却时长 */
@@ -76,7 +76,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             Map.entry("deepseek-flash", new ModelCapabilities("deepseek-flash", "DeepSeek V4.1 Flash", 384000, 1000000, true, true, true, 600, true, 0.0003, 0.0012)),
             // 百炼：4 张图片为应用保守上限；价格为北京忙时按量参考，非订阅实际账单。
             Map.entry("deepseek-v4.1-flash", new ModelCapabilities("deepseek-v4.1-flash", "DeepSeek V4.1 Flash（百炼）", 393216, 1000000, true, true, true, 4, true, 0.002, 0.008)),
-            // 阿里云百炼 - 通义千问模型（qwen3.8-max-0902/qwen-turbo 已迁移至 ModelRegistry.BUILTIN_MODELS）
+            // 阿里云百炼 - 通义千问模型（dashscope/qwen4-max/qwen-turbo 已迁移至 ModelRegistry.BUILTIN_MODELS）
             Map.entry("qwen-coder-plus", new ModelCapabilities("qwen-coder-plus", "通义千问 Coder Plus", 8192, 131072, true, false, false, 0, true, 0.0007, 0.002))
     );
 
@@ -154,14 +154,17 @@ public class OpenAiCompatibleProvider implements LlmProvider {
 
     private boolean isOpenRouter() { return "openrouter".equalsIgnoreCase(providerName); }
 
+    private boolean isDashScope() { return "dashscope".equalsIgnoreCase(providerName); }
+
     private boolean isOpenAiAstra(String model) {
-        return "openai".equalsIgnoreCase(providerName) && "gpt-6-astra".equals(model);
+        return "openai".equalsIgnoreCase(providerName) && "gpt-6.2-astra".equals(model);
     }
 
     private boolean isBailianTokenPlan() { return "dashscope-token-plan".equalsIgnoreCase(providerName); }
 
     private String localModelId(String model) {
         if (isOpenRouter()) return OpenRouterModels.localId(model);
+        if (isDashScope()) return DashScopeModels.localId(model);
         if (isBailianTokenPlan()) return BailianTokenPlanModels.localId(model);
         return model;
     }
@@ -169,11 +172,14 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     private String upstreamModelId(String model) {
         if (isOpenRouter()) return OpenRouterModels.upstreamId(model);
         if (isBailianTokenPlan()) return BailianTokenPlanModels.upstreamId(model);
+        // The dashscope/ prefix identifies the pay-as-you-go channel; legacy single-provider
+        // mode uses the openai-compatible provider name but still targets the DashScope endpoint.
+        if (model != null && model.startsWith("dashscope/")) return DashScopeModels.upstreamId(model);
         return model;
     }
 
     private boolean isBailianGlm(String model) {
-        return isBailianTokenPlan() && BailianTokenPlanModels.GLM_53.equals(model);
+        return isBailianTokenPlan() && BailianTokenPlanModels.GLM_54.equals(model);
     }
 
     private boolean isKimiCodeModel(String model) {
@@ -199,7 +205,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
 
     /**
      * 思考能力快捷判定 — 覆盖 LlmProvider 默认实现以避免对 MODEL_CAPABILITIES 之外的模型
-     * （例如 qwen3.8-max-0902，已迁移到 ModelRegistry.BUILTIN_MODELS）
+     * （例如 dashscope/qwen4-max，已迁移到 ModelRegistry.BUILTIN_MODELS）
      * 触发 getModelCapabilities() 的 IllegalArgumentException。
      * <p>
      * 此处复用 Provider 已有的模型族判定函数（{@link #isDeepSeekV4Model} /
@@ -214,7 +220,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         if (isKimiCodeModel(model) || isKimiMoonshotModel(model)) return true;
         if (isOpenRouter() && OpenRouterModels.capabilities(model) != null) return true;
         // Both gateways enable thinking by default for these models.
-        if (isBailianTokenPlan() && ("qwen4-max-preview".equals(model) || "qwen4-max".equals(model))) return true;
+        if (isBailianTokenPlan() && "qwen4-max".equals(model)) return true;
         if (isZenMuxClaude(model) && "anthropic/claude-fable-5.2".equals(model)) return true;
         if (usesResponsesApi(model)) return true;
         ModelCapabilities caps = MODEL_CAPABILITIES.get(model);
@@ -764,7 +770,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             thinking.put("type", "enabled");
             root.put("reasoning_effort", "max");
         } else if (isGlmForcedThinkingModel(model)) {
-            // GLM-5.3 / GLM-5.3-Flash 官方规范：thinking.type 仅支持 enabled（思考不可关闭），
+            // GLM-5.4 / GLM-5.3-Flash 官方规范：thinking.type 仅支持 enabled（思考不可关闭），
             // 推理强度由 reasoning_effort 控制（low/high/max，官方推荐 max）。
             // clear_thinking=false 开启保留式思考——thinking 块已在消息历史中
             // 完整回传（reasoning_content），Coding/Agent 场景官方推荐；
@@ -1099,18 +1105,19 @@ public class OpenAiCompatibleProvider implements LlmProvider {
                     || model.startsWith("deepseek-v4-"));
     }
 
-    /** 判断是否为支持思考模式的 Qwen 模型（qwen3.8-max/flash 官方均支持思考模式） */
+    /** 判断是否为支持思考模式的 Qwen 模型（qwen3.8/qwen4 官方均支持思考模式） */
     private static boolean isQwenThinkingModel(String model) {
-        return model != null && (model.startsWith("qwen3.8-") || model.startsWith("qwen3.7-") || model.startsWith("qwen3.6-"));
+        return model != null && (model.startsWith("qwen3.8-") || model.startsWith("qwen3.7-") || model.startsWith("qwen3.6-")
+                || model.startsWith("qwen4-") || model.startsWith("dashscope/qwen4-"));
     }
 
     /**
-     * 判断是否为 GLM 强制思考模型（GLM-5.3 / GLM-5.3-Flash）。
+     * 判断是否为 GLM 强制思考模型（GLM-5.4 / GLM-5.3-Flash）。
      * 官方 API 规范：thinking.type 仅支持 enabled，不支持 disabled，
      * 由 reasoning_effort（low/high/max）控制思考强度。
      */
     private static boolean isGlmForcedThinkingModel(String model) {
-        return "glm-5.3".equals(model) || "glm-5.3-flash".equals(model);
+        return "glm-5.4".equals(model) || "glm-5.3-flash".equals(model);
     }
 
     /**

@@ -687,7 +687,7 @@ LLM_PROVIDER_ZHIPU_API_KEY=your-zhipu-api-key-here
 # MiniMax
 LLM_PROVIDER_MINIMAX_API_KEY=your-minimax-api-key-here
 
-# ZenMux（默认目录：Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / GPT-6 Astra / Gemini 4 Carbon / Grok 4.7 / Muse Wonder 1.0）
+# ZenMux（默认目录：Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / GPT-6.2 Astra / Gemini 4 Neon / Grok 4.7 / Muse Wonder 1.0）
 # 支持逗号分隔多 Key：订阅 Key（sk-ss-v1- 前缀）放前优先、按量 Key（sk-ai-v1- 前缀）兜底；
 # 402 quote_exceeded / 404 model_not_available 时自动冷却 15 分钟切换到下一把 Key。
 LLM_PROVIDER_ZENMUX_API_KEY=your-zenmux-api-key-here
@@ -695,7 +695,7 @@ LLM_PROVIDER_ZENMUX_API_KEY=your-zenmux-api-key-here
 
 **Kimi Code 订阅：** 配置独立的 `LLM_PROVIDER_KIMI_CODE_API_KEY` 后，仓库默认注册 `k3.1-pro-highspeed`，请求端点为 `https://api.kimi.com/coding/v1`；Moonshot 按量渠道默认 `kimi-k3.1-pro-highspeed`，密钥、模型 ID 与路由分开，不自动跨渠道切换。订阅模型的流式与非流式请求均显式发送 `thinking.type=enabled`、`reasoning_effort=max`。注册表声明 1,048,576 token 上下文和 131,072 token 输出上限，主循环推荐输出预算另按 65,536 token 上限裁剪；这是应用配置，不代表账号必然有相应权限。订阅用量不按 Moonshot 按量价格估算，界面估算为 0 不代表免费。仅配置 Kimi Code Key 仍会被当前 Docker 入口检查拒绝，先采用本地开发路径。历史案例的 Kimi K3 保持原记录。模型资料参见 [Kimi Code 官方模型文档](https://www.kimi.com/code/docs/kimi-code/models.html)。
 
-**GLM-5.3（百炼）：** 复用 `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY`，默认模型列表已包含 `bailian/glm-5.3`；若 `.env` 自定义了 `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS`，请将该 ID 加入列表并重启。内部模型 ID 为 `bailian/glm-5.3`，仅发往百炼 Token Plan 的请求使用上游 ID `glm-5.3`，现有 `glm-5.3` 仍走智谱直连。百炼配置中填写裸 `glm-5.3` 也会自动规范化并去重，避免注册顺序影响路由。流式与非流式均固定 `enable_thinking=true`、`reasoning_effort=max`、`clear_thinking=false`，配置最大 **1,000,000 tokens** 上下文和 65,536 tokens 单次输出预算（已实测接受的应用预算，非官方最大输出声明）；支持工具调用与历史思考回传，文本模型不开放图片输入。订阅 Credits 以百炼账单为准，界面 0 单价不代表免费。2026-09-21 核对：[Token Plan 支持模型](https://help.aliyun.com/zh/model-studio/token-plan-personal-overview)、[GLM 参数](https://help.aliyun.com/zh/model-studio/glm)、[官方上下文配置](https://help.aliyun.com/zh/model-studio/openclaw)。
+**GLM-5.4（百炼）：** 复用 `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY`，默认模型列表已包含 `bailian/glm-5.4`；若 `.env` 自定义了 `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS`，请将该 ID 加入列表并重启。内部模型 ID 为 `bailian/glm-5.4`，仅发往百炼 Token Plan 的请求使用上游 ID `glm-5.4`，现有 `glm-5.4` 仍走智谱直连。百炼配置中填写裸 `glm-5.4` 也会自动规范化并去重，避免注册顺序影响路由。流式与非流式均固定 `enable_thinking=true`、`reasoning_effort=max`、`clear_thinking=false`，配置最大 **1,000,000 tokens** 上下文和 65,536 tokens 单次输出预算（已实测接受的应用预算，非官方最大输出声明）；支持工具调用与历史思考回传，文本模型不开放图片输入。订阅 Credits 以百炼账单为准，界面 0 单价不代表免费。2026-09-21 核对：[Token Plan 支持模型](https://help.aliyun.com/zh/model-studio/token-plan-personal-overview)、[GLM 参数](https://help.aliyun.com/zh/model-studio/glm)、[官方上下文配置](https://help.aliyun.com/zh/model-studio/openclaw)。
 
 **方式二：单 Provider 配置（向后兼容）**
 
@@ -703,13 +703,13 @@ LLM_PROVIDER_ZENMUX_API_KEY=your-zenmux-api-key-here
 
 | 服务商 | Base URL | 推荐模型 | 备注 |
 |--------|----------|----------|------|
-| **千问/DashScope** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | qwen3.8-max-0902 | 按量计费 Provider，国内直连 |
-| **阿里云百炼 Token Plan** | `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | deepseek-v4.1-flash / bailian/glm-5.3 / qwen4-max-preview | 使用独立 `sk-sp-` Key；模型均标注“百炼”。V4.1 Flash 为服务端 `app.model.default`、快速查询及图片兜底的默认值；前端初始模型偏好仍为 `qwen3.8-max-0902`，用户配置／会话选择优先 |
+| **千问/DashScope** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | dashscope/qwen4-max | 按量计费 Provider，国内直连 |
+| **阿里云百炼 Token Plan** | `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | deepseek-v4.1-flash / bailian/glm-5.4 / qwen4-max | 使用独立 `sk-sp-` Key；模型均标注“百炼”。V4.1 Flash 为服务端 `app.model.default`、快速查询及图片兜底的默认值；前端初始模型偏好仍为 `dashscope/qwen4-max`，用户配置／会话选择优先 |
 | **DeepSeek** | `https://api.deepseek.com/v1` | deepseek-flash | 国内直连；DeepSeek V4.1 Flash，支持思考、工具调用与原生视觉 |
 | **Moonshot（Kimi）** | `https://api.moonshot.cn/v1` | kimi-k3.1-pro-highspeed | 独立 Moonshot 按量 Key；当前注册表配置视觉和 1M 上下文 |
-| **Zhipu（智谱 GLM）** | `https://open.bigmodel.cn/api/paas/v4` | glm-5.3 | 国内直连 |
+| **Zhipu（智谱 GLM）** | `https://open.bigmodel.cn/api/paas/v4` | glm-5.4 | 国内直连 |
 | **MiniMax** | `https://api.minimax.chat/v1` | MiniMax-M3 | 百万上下文 |
-| **ZenMux（多模型中转）** | `https://zenmux.ai/api/v1` | anthropic/claude-fable-5.2 / anthropic/claude-opus-5.5 / anthropic/claude-sonnet-5.5 / anthropic/claude-haiku-5.5 / openai/gpt-6-astra / google/gemini-4-carbon / x-ai/grok-4.7 / meta/muse-wonder-1.0 | OpenAI/Google/xAI/Meta 模型使用 Responses 推理与工具续轮；支持图片 |
+| **ZenMux（多模型中转）** | `https://zenmux.ai/api/v1` | anthropic/claude-fable-5.2 / anthropic/claude-opus-5.5 / anthropic/claude-sonnet-5.5 / anthropic/claude-haiku-5.5 / openai/gpt-6.2-astra / google/gemini-4-neon / x-ai/grok-4.7 / meta/muse-wonder-1.0 | OpenAI/Google/xAI/Meta 模型使用 Responses 推理与工具续轮；支持图片 |
 | **OpenAI** | `https://api.openai.com/v1` | gpt-5.6-sol / gpt-5.4-mini | 需要外网访问 |
 | **本地 Ollama** | `http://localhost:11434/v1` | 支持所有 Ollama 模型（ollama/*） | 完全离线 |
 
@@ -1657,7 +1657,7 @@ ZhikunCode 是独立的 Web 应用。完成部署与访问控制后，可通过�
 
 ### 模型选择、授权与真实执行状态
 
-子 Agent 的模型解析顺序为 **显式 `model` 参数 → 父查询模型 → `premium` 别名**，五种角色遵循同一规则。`model` 可选择可用的实际模型名或 `light`、`standard`、`premium` 别名；别名在 `application.yml` 的 `agent.model-aliases` 中配置，当前三者默认均为 `qwen3.8-max-0902`。
+子 Agent 的模型解析顺序为 **显式 `model` 参数 → 父查询模型 → `premium` 别名**，五种角色遵循同一规则。`model` 可选择可用的实际模型名或 `light`、`standard`、`premium` 别名；别名在 `application.yml` 的 `agent.model-aliases` 中配置，当前三者默认均为 `dashscope/qwen4-max`。
 
 子 Agent 使用关联的根会话、根 Run 与代理祖先链进行权限裁决。符合工具语义和约束的 SESSION／WORKSPACE Grant 可按规则复用；继承不会扩大路径、命令、风险或资源范围。需要人工授权的操作通过根会话的持久交互流程处理。
 
@@ -1882,7 +1882,7 @@ ZhikunCode 提供多种可视化能力，展示 AI 编程过程中的数据和�
 | 变量 | 必填 | 默认值 | 说明 |
 |------|:---:|--------|------|
 | `LLM_PROVIDER_OPENAI_API_KEY` | — | 空 | OpenAI 官方直连 API Key；留空不注册此 Provider |
-| `LLM_PROVIDER_OPENAI_MODELS` | — | gpt-6-astra | 官方直连模型列表（逗号分隔）；与 ZenMux 的 `openai/gpt-6-astra` 分开路由 |
+| `LLM_PROVIDER_OPENAI_MODELS` | — | gpt-6.2-astra | 官方直连模型列表（逗号分隔）；与 ZenMux 的 `openai/gpt-6.2-astra` 分开路由 |
 | `LLM_PROVIDER_DASHSCOPE_API_KEY` | — | — | 千问/DashScope API Key |
 | `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY` | — | — | 阿里云百炼 Token Plan 专属 API Key |
 | `LLM_PROVIDER_DEEPSEEK_API_KEY` | — | — | DeepSeek API Key |
@@ -1928,7 +1928,7 @@ DeepSeek 仅接入 Search，`include_content` 默认关闭。收到 HTTP 408、4
 
 Claude Fable 5.2 使用已有 OpenRouter Key，默认请求 `reasoning.effort=max`、`exclude=false`，不受通用 thinking 关闭开关降档；这是仓库注册与请求配置，账号可用性和上游规格需向服务商核实。上下文按注册表窗口配置，仍保留现有输出预留、压缩阈值和安全余量。单次输出预算由现有运行配置决定，上表是仓库登记上限，并非对服务商规格的独立保证，也非每次都生成该长度。
 
-内部 ID 的 `openrouter/` 前缀只用于路由、能力、会话与重试隔离，发送请求时去掉；现有 ZenMux 的 `openai/gpt-6-astra`、`anthropic/claude-fable-5.2` 路由保持不变。OpenRouter 的模型列表若填写官方原始 ID `anthropic/claude-fable-5.2`，启动时也会自动规范化并去重，避免注册顺序决定渠道。其他重复 ID 明确拒绝歧义路由。
+内部 ID 的 `openrouter/` 前缀只用于路由、能力、会话与重试隔离，发送请求时去掉；现有 ZenMux 的 `openai/gpt-6.2-astra`、`anthropic/claude-fable-5.2` 路由保持不变。OpenRouter 的模型列表若填写官方原始 ID `anthropic/claude-fable-5.2`，启动时也会自动规范化并去重，避免注册顺序决定渠道。其他重复 ID 明确拒绝歧义路由。
 
 流式 thinking 使用现有展示事件；`reasoning_details`（含签名/加密数据）按原序保存，并仅对同 Provider、同模型的后续请求回传，切换渠道或模型不复用。费用展示采用仓库登记的参考价格，实际计费以账号和服务商账单为准。
 
@@ -1940,7 +1940,7 @@ Claude Fable 5.2 使用已有 OpenRouter Key，默认请求 `reasoning.effort=ma
 |------|:---:|--------|------|
 | `LLM_API_KEY` | ✅ | — | LLM 服务商的 API Key |
 | `LLM_BASE_URL` | — | DashScope | LLM API 地址 |
-| `LLM_DEFAULT_MODEL` | — | qwen3.8-max-0902 | 默认模型 |
+| `LLM_DEFAULT_MODEL` | — | dashscope/qwen4-max | 默认模型 |
 | `LLM_MODELS` | — | 千问系列 | 可用模型列表（逗号分隔） |
 
 > 如所有 `LLM_PROVIDER_*_API_KEY` 的值均为空，系统自动回退到单 Provider 模式；示例占位值也需清空。
@@ -1970,11 +1970,11 @@ Claude Fable 5.2 使用已有 OpenRouter Key，默认请求 `reasoning.effort=ma
 | `AGENT_TIMEOUT_MAX_WAIT_MINUTES` | — | 31 | 每批后台 Agent 结果的等待预算，单位分钟；不修改子 Agent 执行超时 |
 | `ZHIKUN_COORDINATOR_MODE` | — | 0 | Feature flag，启用协调器模式（0=关闭，1=开启） |
 | `ZHIKUN_DELETE_CONFIRM_CODE` | — | 空 | 删除会话二次确认验证码；配置后 Web 删除会话须输入该验证码，未配置保持原确认流程 |
-| `LLM_PROVIDER_DASHSCOPE_MODELS` | — | qwen3.8-max-0902 | 按量计费 DashScope 可用模型列表（逗号分隔；实际目录可动态扩展） |
-| `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS` | — | deepseek-v4.1-flash,bailian/glm-5.3,qwen4-max-preview | 百炼 Token Plan Provider 可用模型列表；与普通 DashScope、DeepSeek 直连配置相互独立 |
+| `LLM_PROVIDER_DASHSCOPE_MODELS` | — | dashscope/qwen4-max | 按量计费 DashScope 可用模型列表（逗号分隔；实际目录可动态扩展） |
+| `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS` | — | deepseek-v4.1-flash,bailian/glm-5.4,qwen4-max | 百炼 Token Plan Provider 可用模型列表；与普通 DashScope、DeepSeek 直连配置相互独立 |
 | `LLM_PROVIDER_DEEPSEEK_MODELS` | — | deepseek-flash | DeepSeek 可用模型列表；默认使用 V4.1 Flash（逗号分隔） |
 | `LLM_PROVIDER_MOONSHOT_MODELS` | — | kimi-k3.1-pro-highspeed | Moonshot 可用模型列表（逗号分隔） |
-| `LLM_PROVIDER_ZHIPU_MODELS` | — | glm-5.3 | 智谱 GLM 可用模型列表（逗号分隔） |
+| `LLM_PROVIDER_ZHIPU_MODELS` | — | glm-5.4 | 智谱 GLM 可用模型列表（逗号分隔） |
 
 上述两个后台等待变量需进入后端进程环境；Docker 部署须通过 Compose override 的 `environment` 显式传入，仅写入项目 `.env` 不会自动透传。
 

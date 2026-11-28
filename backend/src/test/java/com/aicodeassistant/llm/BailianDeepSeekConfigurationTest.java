@@ -42,10 +42,14 @@ class BailianDeepSeekConfigurationTest {
         assertEquals("https://api.deepseek.com/v1", directConfig.baseUrl());
         assertEquals("test-token-plan", bailianConfig.apiKey());
         assertEquals("test-direct", directConfig.apiKey());
-        // Token Plan 的模型清单必须精确等于 application.yml 默认值：四个下架模型不得回归。
+        // Token Plan 的模型清单必须精确等于 application.yml 默认值：已下架模型不得回归。
         assertThat(bailianConfig.models())
-                .containsExactly("deepseek-v4.1-flash", "bailian/glm-5.3", "qwen4-max-preview", "qwen4-max")
-                .doesNotContain("deepseek-v4-pro-0813", "deepseek-v4-flash-0731");
+                .containsExactly("deepseek-v4.1-flash", "bailian/glm-5.4", "qwen4-max")
+                .doesNotContain("deepseek-v4-pro-0813", "deepseek-v4-flash-0731", "qwen4-max-preview");
+        // 已下架模型即使残留在部署环境变量里，也须在配置绑定阶段被过滤。
+        assertEquals(List.of("deepseek-v4.1-flash", "qwen4-max"),
+                new LlmProvidersProperties.ProviderConfig("k", "u", "deepseek-v4.1-flash",
+                        List.of("deepseek-v4.1-flash", "qwen4-max-preview", "qwen4-max")).models());
 
         var registry = new LlmProviderRegistry(List.of(provider("deepseek", directConfig),
                 provider("dashscope-token-plan", bailianConfig)), env);
@@ -60,9 +64,11 @@ class BailianDeepSeekConfigurationTest {
         assertFalse(registry.supportsModel("qwen3.7-plus"));
         var models = new ModelRegistry(registry);
         assertTrue(registry.getProvider("qwen4-max").supportsThinking("qwen4-max"));
-        assertThat(models.getCapabilities("qwen4-max")).usingRecursiveComparison()
-                .ignoringFields("modelId", "displayName")
-                .isEqualTo(models.getCapabilities("qwen4-max-preview"));
+        ModelCapabilities qwen4Max = models.getCapabilities("qwen4-max");
+        assertEquals(65536, qwen4Max.maxOutputTokens());
+        assertEquals(1000000, qwen4Max.contextWindow());
+        assertEquals(4, qwen4Max.maxImages());
+        assertFalse(models.isKnownModel("qwen4-max-preview"));
         assertFalse(models.isKnownModel("qwen3.7-plus"));
         assertEquals(ModelCapabilities.DEFAULT, models.getCapabilities("qwen3.7-plus"));
         ModelCapabilities caps = models.getCapabilities(BAILIAN);
@@ -71,7 +77,7 @@ class BailianDeepSeekConfigurationTest {
         assertEquals(4, caps.maxImages());
         assertTrue(caps.supportsImages() && caps.supportsThinking() && caps.supportsToolUse());
         assertEquals(600, models.getCapabilities("deepseek-flash").maxImages());
-        assertEquals(BAILIAN, new VisionModelRouter(registry, models).resolveVisionModel("bailian/glm-5.3"));
+        assertEquals(BAILIAN, new VisionModelRouter(registry, models).resolveVisionModel("bailian/glm-5.4"));
         var response = new ModelController(registry, models).listModels(null).getBody();
         assertNotNull(response);
         assertEquals(BAILIAN, response.defaultModel());

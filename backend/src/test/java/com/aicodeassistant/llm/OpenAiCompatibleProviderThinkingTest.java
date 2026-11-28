@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>对 MODEL_CAPABILITIES 中存在的模型直接返回其 supportsThinking 值</li>
  *   <li>对 qwen3.8-/qwen3.7-/qwen3.6- 前缀模型走 isQwenThinkingModel 判定</li>
  *   <li>对 deepseek-flash 与百炼日期版 DeepSeek 模型走 isDeepSeekV4Model 判定</li>
- *   <li>对 glm-5.3 / glm-5.3-flash 走 isGlmForcedThinkingModel 判定（强制思考）</li>
+ *   <li>对 glm-5.4 / glm-5.3-flash 走 isGlmForcedThinkingModel 判定（强制思考）</li>
  *   <li>未匹配模型返回 false（不再抛 IllegalArgumentException）</li>
  * </ul>
  */
@@ -42,14 +42,14 @@ class OpenAiCompatibleProviderThinkingTest {
                 "sk-test",
                 "https://dashscope.aliyuncs.com/compatible-mode/v1",
                 "qwen3.8-flash",
-                List.of("qwen3.8-max-0902", "qwen3.8-flash", "qwen-coder-plus", "deepseek-flash")
+                List.of("dashscope/qwen4-max", "qwen3.8-flash", "qwen-coder-plus", "deepseek-flash")
         );
     }
 
     @Test
-    @DisplayName("tc001: supportsThinking(qwen3.8-max-0902) 返回 true")
+    @DisplayName("tc001: supportsThinking(dashscope/qwen4-max) 返回 true")
     void tc001_qwen37Max_supportsThinkingTrue() {
-        assertThat(provider.supportsThinking("qwen3.8-max-0902")).isTrue();
+        assertThat(provider.supportsThinking("dashscope/qwen4-max")).isTrue();
     }
 
     @Test
@@ -94,7 +94,7 @@ class OpenAiCompatibleProviderThinkingTest {
         Method m = OpenAiCompatibleProvider.class.getDeclaredMethod("isQwenThinkingModel", String.class);
         m.setAccessible(true);
 
-        assertThat((boolean) m.invoke(null, "qwen3.8-max-0902")).isTrue();
+        assertThat((boolean) m.invoke(null, "dashscope/qwen4-max")).isTrue();
         assertThat((boolean) m.invoke(null, "qwen3.8-flash")).isTrue();
         assertThat((boolean) m.invoke(null, "qwen3.7-anything-future")).isTrue();
     }
@@ -134,7 +134,7 @@ class OpenAiCompatibleProviderThinkingTest {
         // supportsThinking 已 fallback，但 getModelCapabilities 的抛异常契约应保留，
         // 以便 ModelRegistry Level 2→3 fallback 链路不受影响
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                () -> provider.getModelCapabilities("qwen3.8-max-0902"))
+                () -> provider.getModelCapabilities("dashscope/qwen4-max"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -155,18 +155,18 @@ class OpenAiCompatibleProviderThinkingTest {
     }
 
     @Test
-    @DisplayName("tc015: supportsThinking(glm-5.3) 返回 true（强制思考，不可关闭）")
+    @DisplayName("tc015: supportsThinking(glm-5.4) 返回 true（强制思考，不可关闭）")
     void tc015_glm53_supportsThinkingTrue() {
-        assertThat(provider.supportsThinking("glm-5.3")).isTrue();
+        assertThat(provider.supportsThinking("glm-5.4")).isTrue();
     }
 
     @Test
-    @DisplayName("tc016: isGlmForcedThinkingModel 边界 - 仅 glm-5.3 / glm-5.3-flash 匹配")
+    @DisplayName("tc016: isGlmForcedThinkingModel 边界 - 仅 glm-5.4 / glm-5.3-flash 匹配")
     void tc016_isGlmForcedThinkingModel_boundary() throws Exception {
         Method m = OpenAiCompatibleProvider.class.getDeclaredMethod("isGlmForcedThinkingModel", String.class);
         m.setAccessible(true);
 
-        assertThat((boolean) m.invoke(null, "glm-5.3")).isTrue();
+        assertThat((boolean) m.invoke(null, "glm-5.4")).isTrue();
         assertThat((boolean) m.invoke(null, "glm-5.3-flash")).isTrue();
         assertThat((boolean) m.invoke(null, "glm-5.2")).isFalse();
         assertThat((boolean) m.invoke(null, "glm-5v-turbo")).isFalse();

@@ -20,7 +20,7 @@ class PublicMessageProjectionTest {
         Message.AssistantMessage internal = new Message.AssistantMessage(
                 "a1", Instant.EPOCH, List.of(
                 new ContentBlock.ProviderResponseStateBlock(
-                        "zenmux", "openai/gpt-6-astra", "safe summary",
+                        "zenmux", "openai/gpt-6.2-astra", "safe summary",
                         List.of(mapper.readTree("""
                                 {"type":"reasoning","encrypted_content":"secret","signature":"sig"}
                                 """))),
