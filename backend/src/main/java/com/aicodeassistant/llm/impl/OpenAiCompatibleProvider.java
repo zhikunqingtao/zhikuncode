@@ -5,6 +5,7 @@ import com.aicodeassistant.model.Usage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import okhttp3.*;
 import okio.BufferedSource;
@@ -694,6 +695,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         String callId = callContext.requestId();
         Call call = attempt.newCall(httpClient, request);
         ResponsesStreamState streamState = new ResponsesStreamState();
+        if (isOpenAiAstra(model)) streamState.astraRequestId = callId;
 
         try (AutoCloseable ignored = LlmCallRegistration.register(activeCalls, callId, call,
                      callContext.cancellation(), Call::cancel);
@@ -824,7 +826,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             String role = Objects.toString(message.get("role"), "user");
             Object content = message.get("content");
             if (!(content instanceof List<?> blocks)) {
-                appendResponsesTextMessage(input, role, content == null ? "" : content.toString());
+                input.add(responsesTextMessage(role, content == null ? "" : content.toString()));
                 continue;
             }
 
@@ -893,6 +895,13 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             }
         }
 
+        // 直连 Astra：input 完整构造后（含 provider_response_state 回放）把 instructions
+        // 前移为首条 developer 消息，使工具续轮的静态前缀可命中 prompt 缓存。
+        // 只改出站 JSON，不落库、不累积；ZenMux 路由不受影响。
+        if (isOpenAiAstra(model) && root.has("instructions")) {
+            moveAstraInstructionsToPrefix(root, input);
+        }
+
         if (tools != null && !tools.isEmpty()) {
             ArrayNode responseTools = root.putArray("tools");
             for (Map<String, Object> tool : tools) {
@@ -927,14 +936,24 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         return false;
     }
 
-    private static void appendResponsesTextMessage(ArrayNode input, String role, String text) {
-        ObjectNode message = input.addObject();
+    private void moveAstraInstructionsToPrefix(ObjectNode request, ArrayNode input) {
+        for (JsonNode item : input) {
+            String role = item.path("role").asText();
+            if ("developer".equals(role) || "system".equals(role)) return;
+        }
+        String instructions = request.remove("instructions").textValue();
+        input.insert(0, responsesTextMessage("developer", instructions));
+    }
+
+    private static ObjectNode responsesTextMessage(String role, String text) {
+        ObjectNode message = JsonNodeFactory.instance.objectNode();
         message.put("type", "message");
         message.put("role", role);
         ArrayNode content = message.putArray("content");
         ObjectNode part = content.addObject();
         part.put("type", "assistant".equals(role) ? "output_text" : "input_text");
         part.put("text", text);
+        return message;
     }
 
     private static String resolveResponseImageUrl(Map<?, ?> source) {
@@ -964,10 +983,22 @@ public class OpenAiCompatibleProvider implements LlmProvider {
                  "response.reasoning_text.delta", "response.reasoning_text.done",
                  "response.reasoning_summary_part.added", "response.reasoning_summary_part.done",
                  "response.reasoning_summary_text.done" -> markResponsesProgress(state, callback);
-            case "response.completed" -> completeResponses(event.path("response"), false, state, callback);
-            case "response.incomplete" -> completeResponses(event.path("response"), true, state, callback);
-            case "response.failed" -> failResponses(event.path("response").path("error"), state, callback);
-            case "error" -> failResponses(event, state, callback);
+            case "response.completed" -> {
+                logAstraCacheUsage(event, state);
+                completeResponses(event.path("response"), false, state, callback);
+            }
+            case "response.incomplete" -> {
+                logAstraCacheUsage(event, state);
+                completeResponses(event.path("response"), true, state, callback);
+            }
+            case "response.failed" -> {
+                logAstraCacheUsage(event, state);
+                failResponses(event.path("response").path("error"), state, callback);
+            }
+            case "error" -> {
+                logAstraCacheUsage(event, state);
+                failResponses(event, state, callback);
+            }
             default -> { /* forward-compatible: ignore lifecycle and unknown events */ }
         }
     }
@@ -988,6 +1019,9 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     private void completeResponses(JsonNode response, boolean incomplete,
                                    ResponsesStreamState state,
                                    StreamChatCallback callback) {
+        // 等价方式：astraRequestId 仅在直连 Astra 的 streamResponses 中赋值，
+        // 以此判定直连 Astra（保留原方法签名，兼容既有反射测试）。
+        boolean directAstra = state.astraRequestId != null;
         JsonNode output = response.path("output");
         if (!output.isArray()) {
             failResponsesText("ZENMUX_RESPONSES_OUTPUT_MISSING", state, callback);
@@ -1049,7 +1083,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             callback.onEvent(new LlmStreamEvent.BlockStop(call.outputIndex()));
         }
         callback.onEvent(new LlmStreamEvent.MessageDelta(
-                parseResponsesUsage(response.path("usage")),
+                parseResponsesUsage(response.path("usage"), directAstra),
                 incomplete ? "max_tokens" : hasFunctionCall ? "tool_use" : "end_turn"));
         state.terminal = true;
         callback.onComplete();
@@ -1071,7 +1105,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         callback.onError(new LlmApiException(message, false));
     }
 
-    private Usage parseResponsesUsage(JsonNode usage) {
+    private Usage parseResponsesUsage(JsonNode usage, boolean directAstra) {
         if (usage == null || !usage.isObject()
                 || (!usage.hasNonNull("input_tokens") && !usage.hasNonNull("output_tokens"))) {
             return null;
@@ -1080,7 +1114,39 @@ public class OpenAiCompatibleProvider implements LlmProvider {
                 usage.path("input_tokens").asInt(0),
                 usage.path("output_tokens").asInt(0),
                 usage.path("input_tokens_details").path("cached_tokens").asInt(0),
-                0);
+                directAstra ? usage.path("input_tokens_details").path("cache_write_tokens").asInt(0) : 0);
+    }
+
+    /**
+     * 直连 Astra 终止事件的缓存用量诊断日志（ASTRA_CACHE_USAGE）。
+     * 仅记录官方明确上报的非负 int；缺失/负数/小数/字符串/溢出记 null。
+     * 任何异常都不得中断原有 completeResponses/failResponses 回调流程。
+     */
+    private void logAstraCacheUsage(JsonNode event, ResponsesStreamState state) {
+        if (state.astraRequestId == null) return;
+        try {
+            String type = event.path("type").asText("");
+            JsonNode usage = "error".equals(type)
+                    ? event.path("usage")
+                    : event.path("response").path("usage");
+            JsonNode details = usage.path("input_tokens_details");
+            JsonNode writeDetails = details.path("cache_write_tokens_details");
+            log.info("ASTRA_CACHE_USAGE requestId={} event={} inputTokens={} cachedTokens={}"
+                            + " cacheWriteTokens={} ttl30mTokens={} ttl12hTokens={}",
+                    state.astraRequestId, type,
+                    astraUsageInt(usage.path("input_tokens")),
+                    astraUsageInt(details.path("cached_tokens")),
+                    astraUsageInt(details.path("cache_write_tokens")),
+                    astraUsageInt(writeDetails.path("ttl_30m_tokens")),
+                    astraUsageInt(writeDetails.path("ttl_12h_tokens")));
+        } catch (Exception loggingFailure) {
+            log.debug("ASTRA_CACHE_USAGE logging failed", loggingFailure);
+        }
+    }
+
+    private static Integer astraUsageInt(JsonNode node) {
+        return node != null && node.isIntegralNumber() && node.canConvertToInt() && node.intValue() >= 0
+                ? node.intValue() : null;
     }
 
     private static String extractResponsesSummary(JsonNode output) {
@@ -2257,6 +2323,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     private static final class ResponsesStreamState {
         boolean progressEmitted;
         boolean terminal;
+        String astraRequestId;
         final StringBuilder reasoningSummary = new StringBuilder();
     }
 

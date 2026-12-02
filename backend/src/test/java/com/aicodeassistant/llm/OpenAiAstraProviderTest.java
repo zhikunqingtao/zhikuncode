@@ -79,7 +79,14 @@ class OpenAiAstraProviderTest {
                 Map.of("type", "image", "source", Map.of("type", "url", "url", "https://example.invalid/image.png")),
                 Map.of("type", "image", "source", Map.of("type", "base64", "media_type", "image/png", "data", "aW1hZ2U=")));
         JsonNode body = request(List.of(Map.of("role", "user", "content", images)), null);
-        JsonNode content = body.path("input").get(0).path("content");
+        // 直连 Astra：systemPrompt 前移为 input[0] 的 developer 消息，顶层 instructions 移除
+        assertThat(body.has("instructions")).isFalse();
+        JsonNode prefix = body.path("input").get(0);
+        assertThat(prefix.path("type").asText()).isEqualTo("message");
+        assertThat(prefix.path("role").asText()).isEqualTo("developer");
+        assertThat(prefix.path("content").get(0).path("type").asText()).isEqualTo("input_text");
+        assertThat(prefix.path("content").get(0).path("text").asText()).isEqualTo("system");
+        JsonNode content = body.path("input").get(1).path("content");
         assertThat(content.findValuesAsText("type")).containsExactly("input_image", "input_image");
         assertThat(content.get(0).path("image_url").asText()).isEqualTo("https://example.invalid/image.png");
         assertThat(content.get(1).path("image_url").asText()).isEqualTo("data:image/png;base64,aW1hZ2U=");

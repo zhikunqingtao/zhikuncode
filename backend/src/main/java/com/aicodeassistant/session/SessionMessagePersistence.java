@@ -2,6 +2,8 @@ package com.aicodeassistant.session;
 
 import com.aicodeassistant.engine.QueryLoopState;
 import com.aicodeassistant.model.Message;
+import com.aicodeassistant.model.Usage;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Strict synchronous message writer; the first failure is latched for the run. */
@@ -57,12 +59,16 @@ public final class SessionMessagePersistence implements QueryLoopState.MessagePe
                 case Message.UserMessage user -> sessions.addMessageWithId(
                         user.uuid(), sessionId, "user", user.content(), null, 0, 0,
                         user.meta());
-                case Message.AssistantMessage assistant -> sessions.addMessageWithId(
-                        assistant.uuid(), sessionId, "assistant", assistant.content(),
-                        assistant.stopReason(),
-                        assistant.usage() == null ? 0 : assistant.usage().inputTokens(),
-                        assistant.usage() == null ? 0 : assistant.usage().outputTokens(),
-                        null);
+                case Message.AssistantMessage assistant -> {
+                    Usage usage = assistant.usage() == null ? Usage.zero() : assistant.usage();
+                    int read = Math.max(0, usage.cacheReadInputTokens());
+                    int written = Math.max(0, usage.cacheCreationInputTokens());
+                    Map<String, Object> meta = read == 0 && written == 0 ? null
+                            : Map.of("cacheReadInputTokens", read, "cacheCreationInputTokens", written);
+
+                    sessions.addMessageWithId(assistant.uuid(), sessionId, "assistant", assistant.content(),
+                            assistant.stopReason(), usage.inputTokens(), usage.outputTokens(), meta);
+                }
                 case Message.SystemMessage system -> sessions.addMessageWithId(
                         system.uuid(), sessionId, "system", system.content(), null, 0, 0,
                         persistableMeta(system));
