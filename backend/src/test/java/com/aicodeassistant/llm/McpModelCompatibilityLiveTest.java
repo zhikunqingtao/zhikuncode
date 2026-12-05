@@ -224,7 +224,7 @@ class McpModelCompatibilityLiveTest {
                 "LLM_PROVIDER_ZHIPU_MODELS", "glm-5.4");
         addProvider(endpoints, "minimax", "LLM_PROVIDER_MINIMAX_API_KEY",
                 env("LLM_PROVIDER_MINIMAX_BASE_URL", "https://api.minimax.chat/v1"),
-                "LLM_PROVIDER_MINIMAX_MODELS", "MiniMax-M3");
+                "LLM_PROVIDER_MINIMAX_MODELS", "MiniMax-M4");
         addProvider(endpoints, "zenmux", "LLM_PROVIDER_ZENMUX_API_KEY",
                 env("LLM_PROVIDER_ZENMUX_BASE_URL", "https://zenmux.ai/api/v1"),
                 "LLM_PROVIDER_ZENMUX_MODELS",

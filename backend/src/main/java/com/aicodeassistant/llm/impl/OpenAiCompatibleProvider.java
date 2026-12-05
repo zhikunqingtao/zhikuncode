@@ -101,7 +101,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         this.keyRotationManager = keyRotationManager;
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.defaultModel = localModelId(defaultModel);
-        this.supportedModels = isOpenRouter() || isBailianTokenPlan()
+        this.supportedModels = isOpenRouter() || isBailianTokenPlan() || isMinimaxTokenPlan()
                 ? supportedModels.stream().map(this::localModelId).distinct().toList() : supportedModels;
         this.payloadGuard = payloadGuard;
 
@@ -163,16 +163,20 @@ public class OpenAiCompatibleProvider implements LlmProvider {
 
     private boolean isBailianTokenPlan() { return "dashscope-token-plan".equalsIgnoreCase(providerName); }
 
+    private boolean isMinimaxTokenPlan() { return "minimax-token-plan".equalsIgnoreCase(providerName); }
+
     private String localModelId(String model) {
         if (isOpenRouter()) return OpenRouterModels.localId(model);
         if (isDashScope()) return DashScopeModels.localId(model);
         if (isBailianTokenPlan()) return BailianTokenPlanModels.localId(model);
+        if (isMinimaxTokenPlan()) return MinimaxTokenPlanModels.localId(model);
         return model;
     }
 
     private String upstreamModelId(String model) {
         if (isOpenRouter()) return OpenRouterModels.upstreamId(model);
         if (isBailianTokenPlan()) return BailianTokenPlanModels.upstreamId(model);
+        if (isMinimaxTokenPlan()) return MinimaxTokenPlanModels.upstreamId(model);
         // The dashscope/ prefix identifies the pay-as-you-go channel; legacy single-provider
         // mode uses the openai-compatible provider name but still targets the DashScope endpoint.
         if (model != null && model.startsWith("dashscope/")) return DashScopeModels.upstreamId(model);
@@ -192,9 +196,20 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         return "kimi-k3.1-pro-highspeed".equals(model);
     }
 
+    /**
+     * MiniMax M4（按量渠道 MiniMax-M4 与订阅渠道 minimax-plan/MiniMax-M4）。
+     * 官方规范：深度思考默认开启且不可关闭（thinking disabled / effort none 返回 400），
+     * 强度由 OpenAI 兼容协议的 reasoning_effort 控制（low/medium/high/xhigh/max）。
+     */
+    private static boolean isMinimaxM4Model(String model) {
+        return "MiniMax-M4".equals(model) || MinimaxTokenPlanModels.M4.equals(model);
+    }
+
     @Override
     public ModelCapabilities getModelCapabilities(String model) {
         if (isBailianGlm(model)) return BailianTokenPlanModels.capabilities(model);
+        if (isMinimaxTokenPlan() && MinimaxTokenPlanModels.capabilities(model) != null)
+            return MinimaxTokenPlanModels.capabilities(model);
         if (isOpenRouter() && OpenRouterModels.capabilities(model) != null)
             return OpenRouterModels.capabilities(model);
         ModelCapabilities caps = MODEL_CAPABILITIES.get(model);
@@ -217,6 +232,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     @Override
     public boolean supportsThinking(String model) {
         if (model == null) return false;
+        if (isMinimaxM4Model(model)) return true;
         if (isBailianGlm(model)) return true;
         if (isKimiCodeModel(model) || isKimiMoonshotModel(model)) return true;
         if (isOpenRouter() && OpenRouterModels.capabilities(model) != null) return true;
@@ -1209,6 +1225,11 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         }
         if (isKimiMoonshotModel(model)) {
             // K3.1 Pro Highspeed 始终开启思考；同步与流式请求均显式使用最强推理。
+            root.put("reasoning_effort", "max");
+        }
+        if (isMinimaxM4Model(model)) {
+            // M4 思考不可关闭；放在共享请求构建处，流式与 chatSync 均显式使用最高档 max。
+            // 不下发 thinking 对象（Anthropic 协议字段），避免上游按“关闭思考”处理。
             root.put("reasoning_effort", "max");
         }
         if (isKimiCodeModel(model)) {

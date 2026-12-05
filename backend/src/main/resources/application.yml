@@ -120,8 +120,15 @@ llm:
     minimax:
       api-key: ${LLM_PROVIDER_MINIMAX_API_KEY:}
       base-url: https://api.minimax.chat/v1
-      default-model: MiniMax-M3
-      models: ${LLM_PROVIDER_MINIMAX_MODELS:MiniMax-M3}
+      default-model: MiniMax-M4
+      models: ${LLM_PROVIDER_MINIMAX_MODELS:MiniMax-M4}
+    # MiniMax M Plan 订阅专属渠道（订阅 key），与上方按量计费 key 相互独立。
+    # 上游模型 ID 同为 MiniMax-M4，用 minimax-plan/ 前缀区分路由。
+    minimax-token-plan:
+      api-key: ${LLM_PROVIDER_MINIMAX_TOKEN_PLAN_API_KEY:}
+      base-url: https://api.minimax.cn/v1
+      default-model: minimax-plan/MiniMax-M4
+      models: ${LLM_PROVIDER_MINIMAX_TOKEN_PLAN_MODELS:minimax-plan/MiniMax-M4}
     # OpenRouter：复用 OpenAI Chat Completions 协议，未配置 Key 时不注册。
     openrouter:
       api-key: ${LLM_PROVIDER_OPENROUTER_API_KEY:}

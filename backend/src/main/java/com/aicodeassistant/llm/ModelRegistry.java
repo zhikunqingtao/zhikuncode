@@ -74,8 +74,13 @@ public class ModelRegistry {
         entry("qwen4-max", caps("qwen4-max", "Qwen 4 Max（百炼）", 65536, 1000000, true, true, true, 4, true, 0.0, 0.0)),
         entry("glm-5.4",           caps("glm-5.4",           "GLM-5.4",            131072, 1048576,  true, true, false, 0, true, 0.001, 0.001)),
         entry(BailianTokenPlanModels.GLM_54, BailianTokenPlanModels.capabilities(BailianTokenPlanModels.GLM_54)),
-        // MiniMax
-        entry("MiniMax-M3",       caps("MiniMax-M3",       "MiniMax M3",        16384, 1000000, true, true, true, 4, true, 0.001, 0.004)),
+        // MiniMax M4：2.74T 总参数原生多模态旗舰，1M 上下文；思考不可关闭，请求固定 reasoning_effort=max。
+        // 输出预算取应用上限 65536（已实测上游接受 max_tokens=65536）；4 张图片为应用上限，
+        // 公网 URL 与 Base64 图片输入均已实测可用。
+        // 价格：¥5 / ¥20 每百万 token（缓存读取 ¥0.30），按约 7.2 汇率折算 per-1k 美元。
+        // https://platform.minimax.cn/docs/pricing/overview
+        entry("MiniMax-M4",       caps("MiniMax-M4",       "MiniMax M4",        65536, 1000000, true, true, true, 4, true, 0.0007, 0.0028)),
+        entry(MinimaxTokenPlanModels.M4, MinimaxTokenPlanModels.capabilities(MinimaxTokenPlanModels.M4)),
         // Ollama 本地
         entry("ollama/*",          caps("ollama/*",          "Ollama Local",       4096,   8192,  true, false, false, 0, false, 0.0, 0.0))
     );
