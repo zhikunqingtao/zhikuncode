@@ -84,6 +84,8 @@ public class QueryEngine {
     private static final String TRUNCATED_SYSTEM_MARKER = "[content truncated by system]";
     private static final String COMPRESSED_SYSTEM_MARKER = "[content compressed by system]";
     private static final int MAX_RUN_INPUTS_PER_TURN = 10;
+    /** 后台 worker 结果注入上下文时每个 worker 保留的最大字符数；Coordinator 提示词引用此值。 */
+    public static final int BACKGROUND_RESULT_MAX_CHARS = 4000;
 
     private enum LoopExit {
         MODEL_FINISHED, MAX_TURNS, TOKEN_BUDGET_EXHAUSTED,
@@ -2853,8 +2855,8 @@ public class QueryEngine {
                 try {
                     String output = Files.readString(Path.of(agent.outputFile()));
                     // 截断过长输出（保护 token 预算）
-                    if (output.length() > 4000) {
-                        output = output.substring(0, 4000) + "\n... [truncated]";
+                    if (output.length() > BACKGROUND_RESULT_MAX_CHARS) {
+                        output = output.substring(0, BACKGROUND_RESULT_MAX_CHARS) + "\n... [truncated]";
                     }
                     sb.append("Output:\n").append(output).append("\n");
                 } catch (IOException e) {

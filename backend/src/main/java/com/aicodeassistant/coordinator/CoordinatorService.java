@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 /**
@@ -52,9 +53,23 @@ public class CoordinatorService {
      */
     private final ConcurrentHashMap<String, String> runtimeEnv = new ConcurrentHashMap<>();
 
-    /** 环境参考中省略的工具；不参与 worker 实际工具过滤 */
+    /** 进程环境变量查找；生产为 System::getenv，测试可注入以隔离宿主环境。 */
+    private final UnaryOperator<String> systemEnv;
+
+    /**
+     * 环境参考中省略的工具；只影响提示词里列出的清单，不参与 worker 实际工具过滤。
+     * <ul>
+     *   <li>Agent、TaskCreate、TeamCreate、TeamDelete、VerifyPlanExecution：
+     *       与 SubAgentExecutor.assembleToolPool 对所有子代理禁用的工具保持一致。</li>
+     *   <li>SendMessage：general-purpose、explore、plan、verification 的工具池里有它，
+     *       但 worker 从未注册为消息目标，发送不会送达（与提示词中的说明一致）。</li>
+     *   <li>SyntheticOutput：上述四种角色可以使用，有意不向 coordinator 列出。</li>
+     * </ul>
+     * guide 角色只有 Glob / Grep / Read / WebFetch / WebSearch，拿不到后两者。
+     */
     private static final Set<String> INTERNAL_WORKER_TOOLS = Set.of(
-            "TeamCreate", "TeamDelete", "SendMessage", "SyntheticOutput"
+            "Agent", "TaskCreate", "TeamCreate", "TeamDelete", "VerifyPlanExecution",
+            "SendMessage", "SyntheticOutput"
     );
 
     /**
@@ -72,10 +87,20 @@ public class CoordinatorService {
                               @Lazy ToolRegistry toolRegistry,
                               @Lazy CoordinatorWorkflowEngine workflowEngine,
                               SystemScratchpadPathPolicy scratchpadPaths) {
+        this(featureFlags, toolRegistry, workflowEngine, scratchpadPaths, System::getenv);
+    }
+
+    /** 测试用：注入进程环境查找，避免宿主 ZHIKUN_COORDINATOR_MODE 影响结果。 */
+    CoordinatorService(FeatureFlagService featureFlags,
+                       ToolRegistry toolRegistry,
+                       CoordinatorWorkflowEngine workflowEngine,
+                       SystemScratchpadPathPolicy scratchpadPaths,
+                       UnaryOperator<String> systemEnv) {
         this.featureFlags = featureFlags;
         this.toolRegistry = toolRegistry;
         this.workflowEngine = workflowEngine;
         this.scratchpadPaths = scratchpadPaths;
+        this.systemEnv = systemEnv;
     }
 
     /** Backwards-compatible constructor for direct unit construction. */
@@ -95,7 +120,7 @@ public class CoordinatorService {
         return featureFlags.isEnabled("COORDINATOR_MODE")
                 && isEnvTruthy(runtimeEnv.getOrDefault(
                         "ZHIKUN_COORDINATOR_MODE",
-                        System.getenv("ZHIKUN_COORDINATOR_MODE")));
+                        systemEnv.apply("ZHIKUN_COORDINATOR_MODE")));
     }
 
     /**

@@ -69,6 +69,12 @@ public class McpClientManager implements SmartLifecycle {
     private final McpProgressTracker progressTracker;
     private final QueryEngine queryEngine; // 用于 M4 AbortContext 查找（@Lazy 避免循环依赖）
     private final Map<String, McpServerConnection> connections = new ConcurrentHashMap<>();
+    /**
+     * 串行化「确认仍是当前连接」与「按服务器名改写注册表」。
+     * 不加锁时，已被同名新连接替换的旧连接可能在通过检查后才执行注销，
+     * 按服务器名删掉新连接刚注册的工具。锁内只做内存操作，不做网络 I/O。
+     */
+    private final Object registryLock = new Object();
     /** 可由管理页启用的显式配置；保存配置本身，不包含于模型上下文。 */
     private final Map<String, McpServerConfig> configuredServers = new ConcurrentHashMap<>();
     private volatile boolean running = false;
@@ -179,7 +185,7 @@ public class McpClientManager implements SmartLifecycle {
                 approvalService.recordApproval(config, config.scope() != null ? config.scope().name() : "LOCAL");
                 log.info("Auto-trusted config-file MCP server: {} (scope={})", config.name(), config.scope());
             }
-            addServer(config);
+            addServerSkippingNameConflict(config);
         }
 
         // 2. 从 application.yml 加载配置（补充未被多来源覆盖的服务器）
@@ -197,7 +203,7 @@ public class McpClientManager implements SmartLifecycle {
                     approvalService.recordApproval(config, "APPLICATION_CONFIG");
                     log.info("Auto-trusted application.yml MCP server: {}", config.name());
                 }
-                addServer(config);
+                addServerSkippingNameConflict(config);
             }
         }
 
@@ -245,6 +251,7 @@ public class McpClientManager implements SmartLifecycle {
     /** 动态添加 MCP 服务器 — 含信任检查 (§11.2.2) */
     public McpServerConnection addServer(McpServerConfig config) {
         requireRunning();
+        rejectExternalNameConflict(config.name());
         long generation = nextGeneration(config.name());
         // 运行时添加的服务器，若来源为可信配置文件则自动信任
         if (!approvalService.isTrusted(config) && config.scope() != null) {
@@ -263,6 +270,7 @@ public class McpClientManager implements SmartLifecycle {
             conn.setProgressTracker(progressTracker);
             conn.setStatus(McpConnectionStatus.NEEDS_AUTH);
             installConnection(config.name(), generation, conn);
+            syncServerTools(conn, generation);
             return conn;
         }
 
@@ -272,8 +280,8 @@ public class McpClientManager implements SmartLifecycle {
         try {
             conn.connect();
             installConnection(config.name(), generation, conn);
+            syncServerTools(conn, generation);
             if (conn.getStatus() == McpConnectionStatus.CONNECTED) {
-                registerToolsFromConnection(conn);
                 log.info("MCP server connected: {}", config.name());
             } else {
                 log.warn("MCP server did not reach CONNECTED state: {} (status={})",
@@ -283,23 +291,28 @@ public class McpClientManager implements SmartLifecycle {
             log.debug("Failed to connect MCP server: {}", config.name(), e);
             conn.setStatus(McpConnectionStatus.FAILED);
             installConnection(config.name(), generation, conn);
+            syncServerTools(conn, generation);
         }
         return conn;
     }
 
     /** 移除 MCP 服务器 */
     public boolean removeServer(String name) {
-        nextGeneration(name);
-        McpServerConnection conn = connections.remove(name);
-        cancelReconnectWork(name);
-        if (conn != null) {
-            reconnectingServers.remove(name, conn);
-            toolRegistry.unregisterByPrefix(mcpToolPrefix(name));
-            conn.close();
-            log.info("MCP server removed: {}", name);
-            return true;
+        McpServerConnection conn;
+        // 递增代次、摘除连接、清理该服务器工具在同一临界区内完成：
+        // 同名新连接要么在这之前装入（随之被移除），要么在这之后装入（工具保留），
+        // 不会出现"新连接已装入、随后被这里按名删掉工具"的交错。
+        synchronized (registryLock) {
+            nextGeneration(name);
+            conn = connections.remove(name);
+            if (conn != null) unregisterServerTools(name);
         }
-        return false;
+        cancelReconnectWork(name);
+        if (conn == null) return false;
+        reconnectingServers.remove(name, conn);
+        conn.close();   // 可能触达传输层，放在锁外
+        log.info("MCP server removed: {}", name);
+        return true;
     }
 
     /** 获取指定服务器连接 */
@@ -339,6 +352,104 @@ public class McpClientManager implements SmartLifecycle {
                 .toList();
     }
 
+    /**
+     * 某个 MCP 服务器当前已注册到 ToolRegistry、模型实际可调用的工具名（已排序）。
+     * 与 conn.getTools()（远端 tools/list 原始结果）不同：服务开关、通道权限和能力注册表白名单
+     * 在注册期由 isToolAllowed 过滤，本方法只读注册表现状、不重新校验当前策略或连接可用性；
+     * 名称是对外的 mcp__server__tool 形式。
+     * <p>
+     * 按适配器所属服务器精确匹配，不按名称前缀：服务器名归一化后可能相同
+     * （如 a.b 与 a_b），超长工具名截断后也可能不再以服务器前缀开头。
+     */
+    public List<String> getRegisteredToolNames(String serverName) {
+        return toolRegistry.getEnabledTools().stream()
+                .filter(tool -> tool instanceof McpToolAdapter adapter
+                        && serverName.equals(adapter.getServerName()))
+                .map(Tool::getName)
+                .sorted()
+                .toList();
+    }
+
+    /** 注销某个 MCP 服务器注册的全部适配器；按所属服务器精确匹配，不影响归一化后同前缀的其他服务器。 */
+    private void unregisterServerTools(String serverName) {
+        serverToolNames(serverName).forEach(toolRegistry::unregister);
+        toolRegistry.invalidateSortedCache();
+    }
+
+    /**
+     * 用连接当前的工具清单替换该服务器已注册的适配器：先注册新的，再注销不在新清单里的旧名字。
+     * 同名适配器注册时直接覆盖，因此该服务器的工具在整个过程中始终可被找到，
+     * 不会出现先全部注销、再注册之间模型调用触发 UNKNOWN_TOOL 的窗口。
+     */
+    private void replaceServerTools(McpServerConnection conn) {
+        List<String> previous = serverToolNames(conn.getName());
+        Set<String> current = registerToolsFromConnection(conn);
+        previous.stream()
+                .filter(name -> !current.contains(name))
+                .forEach(toolRegistry::unregister);
+        toolRegistry.invalidateSortedCache();
+    }
+
+    /**
+     * addServer 安装连接后，让注册表与这个新连接对齐。
+     * <p>
+     * 同名重新接入时，installConnection 已关闭旧连接，但旧连接注册的适配器仍在注册表里，
+     * 调用必然返回 MCP_CONNECTION_UNAVAILABLE，getRegisteredToolNames 却会把它们列为可调用。
+     * 新连接已 CONNECTED 时用 replaceServerTools 先注册新清单再剪掉旧名（无空窗）；
+     * 否则（NEEDS_AUTH / FAILED 等）直接注销该服务器的全部旧适配器。
+     * <p>
+     * 只在本连接仍是该代次的当前连接时执行：并发 addServer 同名时，已被替换的连接
+     * 不得按服务器名注销新连接注册的工具。检查与改写在 registryLock 内完成，
+     * 与 installConnection 的替换互斥，因此检查通过后不会再被替换。
+     */
+    private void syncServerTools(McpServerConnection conn, long generation) {
+        synchronized (registryLock) {
+            if (!isCurrentConnection(conn.getName(), conn, generation)) return;
+            if (conn.getStatus() == McpConnectionStatus.CONNECTED) {
+                replaceServerTools(conn);
+            } else {
+                unregisterServerTools(conn.getName());
+            }
+        }
+    }
+
+    private List<String> serverToolNames(String serverName) {
+        return toolRegistry.getAllTools().stream()
+                .filter(tool -> tool instanceof McpToolAdapter adapter
+                        && serverName.equals(adapter.getServerName()))
+                .map(Tool::getName)
+                .toList();
+    }
+
+    /** 启动加载用：名字冲突只跳过该服务器并告警，不中断其余服务器的初始化。 */
+    private void addServerSkippingNameConflict(McpServerConfig config) {
+        try {
+            addServer(config);
+        } catch (IllegalArgumentException e) {
+            if (e.getMessage() == null || !e.getMessage().startsWith("MCP_SERVER_NAME_CONFLICT")) throw e;
+            log.warn("Skipped MCP server '{}': {}", config.name(), e.getMessage());
+        }
+    }
+
+    /**
+     * 拒绝与已连接服务器在对外工具名中归一化后相同的新服务器名（如 a.b 与 a_b）。
+     * 两者的工具会生成相同的 mcp__server__tool 名称，后注册的会覆盖先注册的。
+     * 同名再次添加属于替换，不在此列。
+     * addServer 开头调用一次作为快速失败（避免无谓建连）；
+     * 并发接入的最终裁决在 installConnection 的 registryLock 内。
+     */
+    private void rejectExternalNameConflict(String serverName) {
+        String normalized = safeToolNameComponent(serverName, "server");
+        for (String existing : connections.keySet()) {
+            if (!existing.equals(serverName)
+                    && normalized.equals(safeToolNameComponent(existing, "server"))) {
+                throw new IllegalArgumentException("MCP_SERVER_NAME_CONFLICT: '" + serverName
+                        + "' conflicts with connected server '" + existing
+                        + "' (both map to tool prefix mcp__" + normalized + "__)");
+            }
+        }
+    }
+
     // ===== 工具发现 =====
 
     /**
@@ -362,36 +473,51 @@ public class McpClientManager implements SmartLifecycle {
     }
 
     /**
-     * 重启指定 MCP 服务器。
+     * 重启指定 MCP 服务器：关闭当前连接，用同一配置新建连接对象，
+     * 在锁内确认期间未被移除、替换或再次重启后换入，并同步该服务器的工具。
+     * <p>
+     * 不复用旧连接对象：同一对象先关后连时，已过期的旧重启或旧重连在发现自己过期后会关闭它，
+     * 而它此时可能已经是重启后的在位连接。
      */
     public void restartServer(String name) {
         requireRunning();
-        McpServerConnection conn = connections.get(name);
-        if (conn == null) {
-            throw new IllegalArgumentException("MCP server not found: " + name);
+        McpServerConnection current;
+        long generation;
+        synchronized (registryLock) {
+            current = connections.get(name);
+            if (current == null) {
+                throw new IllegalArgumentException("MCP server not found: " + name);
+            }
+            generation = nextGeneration(name);
         }
-        long generation = nextGeneration(name);
         cancelReconnectWork(name);
         log.info("Restarting MCP server: {}", name);
-        toolRegistry.unregisterByPrefix(mcpToolPrefix(name));
-        conn.close();
-        try {
-            conn.connect();
-            if (!isCurrentConnection(name, conn, generation)) {
-                closeQuietly(conn);
-                return;
+        // 先关旧连接再建新连接，与原行为一致（stdio 等服务重启期间不并存两个进程）。
+        // 旧适配器不在这里按名注销：此刻可能已有同名新连接装入，统一在下方锁内处理。
+        closeQuietly(current);
+        McpServerConnection fresh = new McpServerConnection(current.getConfig());
+        fresh.setRootsProvider(rootsProvider);
+        fresh.setProgressTracker(progressTracker);
+        fresh.connect();   // 内部吞掉异常并置 FAILED，不在锁内
+        boolean installed;
+        synchronized (registryLock) {
+            installed = isCurrentConnection(name, current, generation);
+            if (installed) {
+                connections.put(name, fresh);
+                syncServerTools(fresh, generation);   // CONNECTED 时先注册后剪枝，否则注销旧适配器
             }
-            if (conn.getStatus() == McpConnectionStatus.CONNECTED) {
-                conn.resetReconnectAttempts();
-                registerToolsFromConnection(conn);
-                log.info("MCP server restarted: {}", name);
-            } else {
-                log.warn("MCP server restart did not reach CONNECTED state: {} (status={})",
-                        name, conn.getStatus());
-            }
-        } catch (Exception e) {
-            log.error("Failed to restart MCP server: {}", name, e);
-            conn.setStatus(McpConnectionStatus.FAILED);
+        }
+        if (!installed) {
+            // 重启期间该服务器被移除、替换或再次重启：放弃本次结果，不触碰注册表
+            closeQuietly(fresh);
+            return;
+        }
+        if (fresh.getStatus() == McpConnectionStatus.CONNECTED) {
+            fresh.resetReconnectAttempts();   // 与原实现一致：重启成功后清零退避计数
+            log.info("MCP server restarted: {}", name);
+        } else {
+            log.warn("MCP server restart did not reach CONNECTED state: {} (status={})",
+                    name, fresh.getStatus());
         }
     }
 
@@ -564,8 +690,11 @@ public class McpClientManager implements SmartLifecycle {
     /**
      * 从已连接的 MCP 服务器注册工具。
      * 包括：工具发现、包装为 McpToolAdapter、权限控制、变更通知监听。
+     *
+     * @return 本次实际注册的对外工具名
      */
-    private void registerToolsFromConnection(McpServerConnection conn) {
+    private Set<String> registerToolsFromConnection(McpServerConnection conn) {
+        Set<String> registered = new HashSet<>();
         for (McpToolDefinition mcpTool : conn.getTools()) {
             // 权限检查
             if (!isToolAllowed(conn.getName(), mcpTool.name())) {
@@ -591,15 +720,18 @@ public class McpClientManager implements SmartLifecycle {
                     enhancedDesc, customTimeout, schemaCompressor,
                     progressTracker, abortContextLookup());
             toolRegistry.registerDynamic(adapter);
+            registered.add(adapter.getName());
         }
 
         // 监听工具变更通知 — 自动重新注册
         conn.onToolsChanged(() -> {
-            if (!isCurrentConnection(conn.getName(), conn, generationOf(conn.getName()))) return;
-            toolRegistry.unregisterByPrefix(mcpToolPrefix(conn.getName()));
-            registerToolsFromConnection(conn);
+            synchronized (registryLock) {
+                if (!isCurrentConnection(conn.getName(), conn, generationOf(conn.getName()))) return;
+                replaceServerTools(conn);
+            }
             log.info("MCP tools refreshed for server: {}", conn.getName());
         });
+        return registered;
     }
 
     /**
@@ -644,10 +776,6 @@ public class McpClientManager implements SmartLifecycle {
         }
         String suffix = "_" + shortNameHash(candidate);
         return candidate.substring(0, 64 - suffix.length()) + suffix;
-    }
-
-    private static String mcpToolPrefix(String serverName) {
-        return "mcp__" + safeToolNameComponent(serverName, "server") + "__";
     }
 
     private static String safeToolNameComponent(String value, String fallback) {
@@ -736,7 +864,11 @@ public class McpClientManager implements SmartLifecycle {
             }
             if (conn.getStatus() == McpConnectionStatus.CONNECTED) {
                 conn.resetReconnectAttempts();
-                registerToolsFromConnection(conn);
+                synchronized (registryLock) {
+                    // connect() 可能耗时数秒；锁内复核，避免已被替换的连接按名删掉新连接的工具
+                    if (!isCurrentConnection(serverId, conn, generation)) return;
+                    replaceServerTools(conn);
+                }
                 log.info("MCP server {} reconnected successfully", serverId);
                 broadcastHealthStatus(serverId, McpConnectionStatus.CONNECTED);
             } else {
@@ -804,12 +936,34 @@ public class McpClientManager implements SmartLifecycle {
         return generation == null ? 0L : generation.get();
     }
 
+    /**
+     * 安装连接并关闭被替换的旧连接；不处理注册表。
+     * addServer 随后必须调用 syncServerTools，否则旧连接的适配器会残留。
+     * 健康检查置 FAILED、重连失败与 shutdown 路径不经过这里，不在该清理的覆盖范围内。
+     * <p>
+     * 归一化名冲突在锁内复查：addServer 开头的预检在锁外、建连之前，
+     * 两个归一化同名的服务器并发接入时都能通过预检，这里是最终裁决，只会有一个装入。
+     */
     private void installConnection(String serverId, long generation, McpServerConnection conn) {
-        if (!running || generationOf(serverId) != generation) {
-            closeQuietly(conn);
-            throw new IllegalStateException("MCP_CONNECTION_LIFECYCLE_CHANGED");
+        McpServerConnection previous = null;
+        RuntimeException rejected = null;
+        synchronized (registryLock) {
+            if (!running || generationOf(serverId) != generation) {
+                rejected = new IllegalStateException("MCP_CONNECTION_LIFECYCLE_CHANGED");
+            } else {
+                try {
+                    rejectExternalNameConflict(serverId);
+                    previous = connections.put(serverId, conn);
+                } catch (IllegalArgumentException conflict) {
+                    rejected = conflict;
+                }
+            }
         }
-        McpServerConnection previous = connections.put(serverId, conn);
+        // close 可能触达传输层，放在锁外
+        if (rejected != null) {
+            closeQuietly(conn);
+            throw rejected;
+        }
         if (previous != null && previous != conn) closeQuietly(previous);
     }
 

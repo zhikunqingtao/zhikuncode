@@ -2,6 +2,7 @@ package com.aicodeassistant.coordinator;
 
 import com.aicodeassistant.llm.LlmProviderRegistry;
 import com.aicodeassistant.mcp.McpClientManager;
+import com.aicodeassistant.mcp.McpServerConnection;
 import com.aicodeassistant.tool.agent.AgentTool;
 import com.aicodeassistant.tool.agent.SubAgentExecutor;
 import org.junit.jupiter.api.DisplayName;
@@ -199,6 +200,29 @@ class CoordinatorPromptBuilderTest {
             count++;
         }
         assertTrue(count > 0, "Agent examples must remain present for schema validation");
+    }
+
+    @Test
+    @DisplayName("Workers 段为 schema 中每个 subagent_type 给出用途与能力边界")
+    void promptDescribesEverySchemaSubagentType() {
+        String prompt = buildPrompt();
+        LlmProviderRegistry providers = mock(LlmProviderRegistry.class);
+        when(providers.getBuiltinAliases()).thenReturn(List.of("standard"));
+        when(providers.listAvailableModels()).thenReturn(List.of());
+        AgentTool tool = new AgentTool(mock(SubAgentExecutor.class), providers);
+        Map<?, ?> properties = (Map<?, ?>) tool.getInputSchema().get("properties");
+        List<?> allowed = (List<?>) ((Map<?, ?>) properties.get("subagent_type")).get("enum");
+
+        int start = prompt.indexOf("## 3. Workers");
+        int end = prompt.indexOf("## 环境部分工具参考");
+        assertTrue(start >= 0 && end > start);
+        String workers = prompt.substring(start, end);
+        for (Object type : allowed) {
+            assertTrue(workers.contains("| `" + type + "` |"), "missing role row: " + type);
+        }
+        assertTrue(workers.contains("仍可使用 Bash"));
+        assertTrue(workers.contains(
+                "通过 Agent 启动的 worker 都不能使用 Agent、TaskCreate、TeamCreate、TeamDelete、VerifyPlanExecution"));
     }
 
     @Test
@@ -406,6 +430,47 @@ class CoordinatorPromptBuilderTest {
         assertFalse(prompt.contains("PROJECT-RULE"));
         assertTrue(prompt.endsWith(
                 com.aicodeassistant.prompt.SystemPromptBuilder.CONTEXT_COMPRESSION_MARKERS_SECTION));
+    }
+
+    @Test
+    @DisplayName("MCP 段只列出已注册、模型可调用的工具名，不使用远端 tools/list 原始清单")
+    void mcpSectionListsOnlyCallableToolNames() {
+        CoordinatorService coordinatorService = mock(CoordinatorService.class);
+        McpClientManager mcpClientManager = mock(McpClientManager.class);
+        McpServerConnection filtered = mock(McpServerConnection.class);
+        McpServerConnection empty = mock(McpServerConnection.class);
+        when(filtered.getName()).thenReturn("zhipu-websearch");
+        when(filtered.getTools()).thenReturn(List.of(
+                new McpServerConnection.McpToolDefinition("webSearchBaidu", "", Map.of()),
+                new McpServerConnection.McpToolDefinition("webSearchPro", "", Map.of())));
+        when(empty.getName()).thenReturn("no-tools");
+        when(coordinatorService.getWorkerToolsContext("session-1"))
+                .thenReturn(Map.of("workerToolsContext", "standard tools"));
+        // 输入顺序与名称字典序相反，验证 MCP 段按服务器名排序
+        when(mcpClientManager.getConnectedServers()).thenReturn(List.of(filtered, empty));
+        when(mcpClientManager.getRegisteredToolNames("zhipu-websearch"))
+                .thenReturn(List.of("mcp__zhipu-websearch__webSearchPro"));
+
+        String prompt = new CoordinatorPromptBuilder(coordinatorService, mcpClientManager)
+                .buildCoordinatorPrompt("session-1", Path.of("/tmp/zhikun-scratchpad"));
+
+        assertTrue(prompt.contains(
+                "- **zhipu-websearch**: 1 个可调用工具 (mcp__zhipu-websearch__webSearchPro)"));
+        assertTrue(prompt.contains("- **no-tools**: 已连接，当前无可调用工具"));
+        assertFalse(prompt.contains("webSearchBaidu"));
+        assertTrue(prompt.indexOf("- **no-tools**") < prompt.indexOf("- **zhipu-websearch**"),
+                "MCP servers must be listed in name order");
+    }
+
+    @Test
+    @DisplayName("提示词中的后台结果截断上限与 QueryEngine 实际上限一致")
+    void backgroundTruncationLimitMatchesEngine() {
+        String prompt = buildPrompt();
+        String limit = String.valueOf(
+                com.aicodeassistant.engine.QueryEngine.BACKGROUND_RESULT_MAX_CHARS);
+        assertTrue(prompt.contains("只保留输出的前 " + limit + " 个字符"));
+        assertTrue(prompt.contains("后台送达只保留前 " + limit + " 个字符"));
+        assertTrue(prompt.contains("送达内容带截断标记时，先依据 `Output file` 路径读取完整的已保存结果"));
     }
 
 }

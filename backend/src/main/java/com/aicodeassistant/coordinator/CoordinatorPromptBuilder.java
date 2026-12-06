@@ -109,17 +109,19 @@ public class CoordinatorPromptBuilder {
             return "当前无 MCP 服务器连接。";
         }
         StringBuilder sb = new StringBuilder();
-        for (McpServerConnection conn : connected) {
-            sb.append("- **").append(conn.getName()).append("**: ")
-                    .append(conn.getTools().size()).append(" tools");
-            if (!conn.getTools().isEmpty()) {
-                sb.append(" (");
-                sb.append(conn.getTools().stream()
-                        .limit(5)
-                        .map(McpServerConnection.McpToolDefinition::name)
-                        .reduce((a, b) -> a + ", " + b)
-                        .orElse(""));
-                if (conn.getTools().size() > 5) sb.append(", ...");
+        // getConnectedServers 来自 ConcurrentHashMap，迭代顺序不固定；按名称排序保证该段字节稳定
+        List<McpServerConnection> ordered = connected.stream()
+                .sorted(java.util.Comparator.comparing(McpServerConnection::getName))
+                .toList();
+        for (McpServerConnection conn : ordered) {
+            List<String> callable = mcpClientManager.getRegisteredToolNames(conn.getName());
+            sb.append("- **").append(conn.getName()).append("**: ");
+            if (callable.isEmpty()) {
+                sb.append("已连接，当前无可调用工具");
+            } else {
+                sb.append(callable.size()).append(" 个可调用工具 (")
+                        .append(String.join(", ", callable.stream().limit(5).toList()));
+                if (callable.size() > 5) sb.append(", ...");
                 sb.append(")");
             }
             sb.append("\n");
@@ -152,7 +154,7 @@ public class CoordinatorPromptBuilder {
             调用 Agent 时：
             1. 不要用一个 worker 去检查另一个 worker 的状态。
             2. 不要用 worker 做简单的文件内容报告或命令执行。给它们更高层次的任务。
-            3. 不要设置 model 参数。Worker 需要默认模型来完成你委派的实质性任务。
+            3. 默认不设置 model 参数：省略时 worker 继承父会话的模型（父会话模型缺失时回落到 premium 别名）。只有用户明确指定模型时才设置。
             4. Worker 是一次性的：启动后一次运行到完成，无法停止、无法续传、无法中途纠正。\
             启动前把范围拆清楚；只读研究任务可以并行，写密集型（尤其同一批文件）任务串行派发。
             5. 仅显式设置 `run_in_background: true` 才后台运行；省略或设为 `false` 时同步执行，\
@@ -196,9 +198,11 @@ public class CoordinatorPromptBuilder {
             - 完整格式化结果包含 `<result>` 和只含 `<duration_ms>` 的 `<usage>`；结果为 null 时，\
             `<result>` 为空、`<summary>` 为 "No output"；结果为空字符串时，二者均为空
             - `<summary>` 最多保留结果的前 200 个字符；`<task-id>` 用于对照 worker 的 agent ID
-            - 长输出在送达时可能被截断并带 `[truncated]` 标记，正文、`<usage>` 或 XML 闭合标签\
-            可能缺失；异常路径也可能没有 XML。不要假定送达的 `<result>` 或 XML 完整，不要补造缺失内容
-            - 关键证据不完整时，依据 `Output file` 路径读取完整的已保存结果；无法读取时说明证据限制。\
+            - 后台结果送达时，每个 worker 只保留输出的前 4000 个字符（含 XML 外壳和摘要），超出部分被截断并带 `[truncated]` 标记，\
+            正文、`<usage>` 或 XML 闭合标签可能缺失；异常路径也可能没有 XML。\
+            不要假定送达的 `<result>` 或 XML 完整，不要补造缺失内容。该上限只针对后台批量送达
+            - 送达内容带截断标记时，先依据 `Output file` 路径读取完整的已保存结果，再综合结论：被截掉的是报告末尾，\
+            worker 的未验证项和"对上层目标的影响"通常就在那里。无法读取时说明证据限制。\
             已保存结果本身也可能有截断标记，不能据此声称原始输出完整
             
             ### 示例
@@ -249,6 +253,19 @@ public class CoordinatorPromptBuilder {
             调用 Agent 时，根据任务和当前工具 schema 选择支持的 subagent_type。
             Worker 是角色称呼；调用参数使用 schema 中列出的类型，不传入 worker。
             
+            | subagent_type | 用途 | 能力边界 |
+            |------|------|------|
+            | `general-purpose` | 实现、修改、需要落盘的任务；省略 subagent_type 时即为此类型 | 可读写文件、可运行命令 |
+            | `explore` | 只读搜索和查证代码、资料 | 无 Edit / Write / NotebookEdit；结论只通过最终回复返回 |
+            | `plan` | 只读分析，产出可直接执行的实现计划 | 同 explore |
+            | `verification` | 独立验证：运行测试和命令，尝试找出反例 | 无 Edit / Write / NotebookEdit；不改项目源码、测试和配置，可在临时目录写临时脚本 |
+            | `guide` | ZhikunCode、MCP、LLM API 的用法查询 | 只有 Glob / Grep / Read / WebFetch / WebSearch，不能运行命令 |
+
+            - 通过 Agent 启动的 worker 都不能使用 Agent、TaskCreate、TeamCreate、TeamDelete、VerifyPlanExecution，不要委派需要再派生子代理的任务。
+            - `explore`、`plan`、`verification` 仍可使用 Bash：它们的只读由禁用编辑工具和角色约束保证，不是由工具权限强制。\
+            委派只读任务时在任务文本里写明只读范围。
+            - 需要把结果写入 scratchpad 时使用 `general-purpose`；`explore`、`plan`、`verification` 的结果由你从最终回复中取出，写进下一个任务。
+
             ## 环境部分工具参考
             以下参考不能保证具体 worker 可用；以其角色和实际工具定义、授权为准。
             %s
@@ -285,7 +302,8 @@ public class CoordinatorPromptBuilder {
             管理并发：
             - **只读任务**（研究）——自由并行运行
             - **写密集型任务**（实现）——同一组文件每次只运行一个
-            - **Verification** 有时可以在不同文件区域与 Implementation 并行
+            - **Verification** 只在不依赖正在被修改的代码时与 Implementation 并行（例如只读审查另一个模块）；\
+            需要编译、构建或运行测试的验证，等相关实现 worker 结束后再启动
             
             ### 真正的 Verification 是什么样的
                     
@@ -435,6 +453,7 @@ public class CoordinatorPromptBuilder {
             - 对于验证："Prove the code works, don't just confirm it exists"
             - 对于验证："Try edge cases and error paths"
             - 说明"完成"对应的实际结果和独立验收方式，不要只描述要执行的动作
+            - 后台任务：要求 worker 把结论、未验证项和"对上层目标的影响"放在报告开头，并写明期望篇幅（例如 "report in under 3000 characters"）；后台送达只保留前 4000 个字符
             - worker 报告"对上层目标的影响"时，在综合阶段处理：调整计划，或向用户说明，不要忽略
             
             ## 6. 等待通知 vs 新起 Worker

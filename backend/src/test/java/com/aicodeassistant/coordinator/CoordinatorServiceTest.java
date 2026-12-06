@@ -1,6 +1,7 @@
 package com.aicodeassistant.coordinator;
 
 import com.aicodeassistant.config.FeatureFlagService;
+import com.aicodeassistant.security.SystemScratchpadPathPolicy;
 import com.aicodeassistant.tool.Tool;
 import com.aicodeassistant.tool.ToolRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +28,21 @@ class CoordinatorServiceTest {
     void setUp() {
         featureFlags = mock(FeatureFlagService.class);
         toolRegistry = mock(ToolRegistry.class);
-        coordinatorService = new CoordinatorService(featureFlags, toolRegistry, null);
+        // 注入空的进程环境，隔离宿主机上的 ZHIKUN_COORDINATOR_MODE
+        coordinatorService = new CoordinatorService(featureFlags, toolRegistry, null,
+                SystemScratchpadPathPolicy.defaultPolicy(), name -> null);
+    }
+
+    @Test
+    @DisplayName("isCoordinatorMode 读取注入的进程环境，不受宿主机环境变量影响")
+    void isCoordinatorMode_readsInjectedProcessEnvironment() {
+        when(featureFlags.isEnabled("COORDINATOR_MODE")).thenReturn(true);
+        CoordinatorService envEnabled = new CoordinatorService(featureFlags, toolRegistry, null,
+                SystemScratchpadPathPolicy.defaultPolicy(),
+                name -> "ZHIKUN_COORDINATOR_MODE".equals(name) ? "1" : null);
+
+        assertTrue(envEnabled.isCoordinatorMode());
+        assertFalse(coordinatorService.isCoordinatorMode());
     }
 
     @Test
@@ -130,5 +145,30 @@ class CoordinatorServiceTest {
         assertTrue(context.contains("Availability for a specific worker depends on its role, actual tool definitions, and permissions"));
         assertFalse(context.contains("Workers spawned via the Agent tool have access to these tools"));
         verify(toolRegistry).getEnabledTools("session-1");
+    }
+
+    @Test
+    @DisplayName("环境工具参考省略所有子代理都拿不到的工具")
+    void workerToolContextOmitsToolsDeniedToAllSubAgents() {
+        when(featureFlags.isEnabled("COORDINATOR_MODE")).thenReturn(true);
+        coordinatorService.matchSessionMode("coordinator");
+        List<Tool> registered = List.of("Read", "Agent", "TaskCreate", "VerifyPlanExecution",
+                        "TeamCreate", "TeamDelete", "SendMessage", "SyntheticOutput").stream()
+                .map(name -> {
+                    Tool tool = mock(Tool.class);
+                    when(tool.getName()).thenReturn(name);
+                    return tool;
+                })
+                .toList();
+        when(toolRegistry.getEnabledTools("session-1")).thenReturn(registered);
+
+        String context = coordinatorService.getWorkerToolsContext("session-1")
+                .get("workerToolsContext");
+
+        assertTrue(context.contains("Partial environment tool reference: Read."));
+        for (String hidden : List.of("Agent", "TaskCreate", "VerifyPlanExecution",
+                "TeamCreate", "TeamDelete", "SendMessage", "SyntheticOutput")) {
+            assertFalse(context.contains(hidden), "must omit " + hidden);
+        }
     }
 }
