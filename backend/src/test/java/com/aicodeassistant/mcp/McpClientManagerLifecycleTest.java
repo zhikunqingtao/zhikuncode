@@ -471,6 +471,38 @@ class McpClientManagerLifecycleTest {
         manager.shutdown();
     }
 
+    @Test
+    void addServerTrustedPathStillInstallsAndSyncsAfterConnectGuard() throws Exception {
+        ToolRegistry tools = mock(ToolRegistry.class);
+        McpApprovalService approval = mock(McpApprovalService.class);
+        when(approval.isTrusted(any())).thenReturn(true);
+        McpCapabilityRegistryService registry = mock(McpCapabilityRegistryService.class);
+        when(registry.isServiceEnabled("srv")).thenReturn(true);
+        McpClientManager manager = new McpClientManager(
+                mock(McpConfiguration.class), mock(McpConfigurationResolver.class), tools,
+                approval, registry, mock(Environment.class),
+                mock(SimpMessagingTemplate.class), mock(WebSocketSessionManager.class),
+                mock(SchemaCompressor.class), mock(McpRootsProvider.class),
+                mock(McpProgressTracker.class), mock(QueryEngine.class));
+        setRunning(manager, true);
+        McpServerConnection previous = connection("srv");
+        when(tools.getAllTools()).thenReturn(List.of(
+                new McpToolAdapter("mcp__srv__old_only", "", Map.of(), previous, "old_only")));
+        connections(manager).put("srv", previous);
+        // SDK 传输不建网络连接，connect() 直接置 CONNECTED、工具清单为空
+        McpServerConfig trusted = new McpServerConfig("srv", McpTransportType.SDK, null,
+                List.of(), Map.of(), null, Map.of(), McpConfigScope.USER);
+
+        McpServerConnection installed = manager.addServer(trusted);
+
+        // installConnection 与 syncServerTools 已移出 try：可信出口仍必须安装新连接并清掉旧适配器
+        assertEquals(McpConnectionStatus.CONNECTED, installed.getStatus());
+        assertSame(installed, connections(manager).get("srv"));
+        verify(previous).close();
+        verify(tools).unregister("mcp__srv__old_only");
+        manager.shutdown();
+    }
+
     private static Object registryLock(McpClientManager manager) throws Exception {
         Field field = McpClientManager.class.getDeclaredField("registryLock");
         field.setAccessible(true);

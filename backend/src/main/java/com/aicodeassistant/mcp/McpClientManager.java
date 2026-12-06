@@ -279,19 +279,23 @@ public class McpClientManager implements SmartLifecycle {
         conn.setProgressTracker(progressTracker);
         try {
             conn.connect();
-            installConnection(config.name(), generation, conn);
-            syncServerTools(conn, generation);
-            if (conn.getStatus() == McpConnectionStatus.CONNECTED) {
-                log.info("MCP server connected: {}", config.name());
-            } else {
-                log.warn("MCP server did not reach CONNECTED state: {} (status={})",
-                        config.name(), conn.getStatus());
-            }
         } catch (Exception e) {
+            // connect() 自身已把失败收敛为 FAILED，这里只兜底它将来外抛的情况
             log.debug("Failed to connect MCP server: {}", config.name(), e);
             conn.setStatus(McpConnectionStatus.FAILED);
-            installConnection(config.name(), generation, conn);
-            syncServerTools(conn, generation);
+        }
+        // 安装与注册表同步必须留在 catch 之外：installConnection 被拒绝时会先关闭 conn 再抛
+        // （MCP_CONNECTION_LIFECYCLE_CHANGED / MCP_SERVER_NAME_CONFLICT）。若留在 try 内，
+        // catch 会把已关闭的连接改成 FAILED 后二次安装——冲突方恰好在两次调用之间被移除时，
+        // 会把已关闭的连接装进 connections；syncServerTools 抛异常时还会吞掉异常，
+        // 并把健康连接改成 FAILED、清空它的工具。
+        installConnection(config.name(), generation, conn);
+        syncServerTools(conn, generation);
+        if (conn.getStatus() == McpConnectionStatus.CONNECTED) {
+            log.info("MCP server connected: {}", config.name());
+        } else {
+            log.warn("MCP server did not reach CONNECTED state: {} (status={})",
+                    config.name(), conn.getStatus());
         }
         return conn;
     }

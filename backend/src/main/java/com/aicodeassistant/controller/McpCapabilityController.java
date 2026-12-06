@@ -69,31 +69,35 @@ public class McpCapabilityController {
     @PatchMapping("/{id}/toggle")
     public ResponseEntity<Map<String, Object>> toggleCapability(
             @PathVariable String id, @RequestParam boolean enabled) {
+        // 404 只表示"ID 不存在"，所以 catch 只包 toggleEnabled（它仅在 ID 不存在时抛
+        // IllegalArgumentException）。enableFromRegistry 的 MCP_SERVER_NAME_CONFLICT 不在
+        // catch 范围内，继续上抛，由 GlobalExceptionHandler 映射为 400 + 冲突原文。
+        McpCapabilityDefinition def;
         try {
-            McpCapabilityDefinition def = registryService.toggleEnabled(id, enabled);
-            String status;
-            if (enabled) {
-                if (!registryService.isServiceEnabled(def.extractServerKey())) {
-                    status = "service_disabled";
-                } else {
-                    McpServerConnection conn = mcpManager.enableFromRegistry(def);
-                    status = conn.getStatus() == McpConnectionStatus.CONNECTED
-                            ? "connected" : conn.getStatus().name().toLowerCase();
-                }
-            } else {
-                // 同服务器多工具保护 — 仅当无其他启用工具时才移除服务器
-                String serverKey = def.extractServerKey();
-                boolean otherEnabled = registryService.listEnabled().stream()
-                        .anyMatch(c -> !c.id().equals(id) && serverKey.equals(c.extractServerKey()));
-                if (!otherEnabled) {
-                    mcpManager.removeServer(serverKey);
-                }
-                status = "disabled";
-            }
-            return ResponseEntity.ok(Map.of("id", id, "enabled", enabled, "status", status));
+            def = registryService.toggleEnabled(id, enabled);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
         }
+        String status;
+        if (enabled) {
+            if (!registryService.isServiceEnabled(def.extractServerKey())) {
+                status = "service_disabled";
+            } else {
+                McpServerConnection conn = mcpManager.enableFromRegistry(def);
+                status = conn.getStatus() == McpConnectionStatus.CONNECTED
+                        ? "connected" : conn.getStatus().name().toLowerCase();
+            }
+        } else {
+            // 同服务器多工具保护 — 仅当无其他启用工具时才移除服务器
+            String serverKey = def.extractServerKey();
+            boolean otherEnabled = registryService.listEnabled().stream()
+                    .anyMatch(c -> !c.id().equals(id) && serverKey.equals(c.extractServerKey()));
+            if (!otherEnabled) {
+                mcpManager.removeServer(serverKey);
+            }
+            status = "disabled";
+        }
+        return ResponseEntity.ok(Map.of("id", id, "enabled", enabled, "status", status));
     }
 
     @PostMapping
