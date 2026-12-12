@@ -169,8 +169,114 @@ class OpenAiCompatibleProviderCacheTest {
                     .map(LlmStreamEvent.MessageDelta::usage)
                     .filter(java.util.Objects::nonNull)
                     .toList())
-                    .containsExactly(new Usage(12, 4, 3, 5), new Usage(12, 4, 3, 5));
+                    .hasSize(2).allSatisfy(usage -> {
+                        assertThat(usage.estimatedCostCny()).isPositive();
+                        assertThat(usage).isEqualTo(new Usage(12, 4, 3, 5, true, usage.estimatedCostCny()));
+                    });
         }
+    }
+
+    @Test
+    void zenmuxClaudePrefersCreationTokensOverGenericZeroWrites() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.start();
+            var usage = streamUsage(server, "zenmux", CLAUDE, """
+                    {"prompt_tokens":100,"completion_tokens":20,"prompt_tokens_details":{
+                      "cached_tokens":50,"cache_write_tokens":0,"cacheCreationInputTokens":5000}}
+                    """);
+            assertThat(usage.inputTokens()).isEqualTo(5150);
+            assertThat(usage.outputTokens()).isEqualTo(20);
+            assertThat(usage.cacheReadInputTokens()).isEqualTo(50);
+            assertThat(usage.cacheCreationInputTokens()).isEqualTo(5000);
+        }
+    }
+
+    @Test
+    void zenmuxClaudePricesFlatOneHourWritesWithoutCountingThemTwice() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.start();
+            String usage = """
+                    {"prompt_tokens":4,"completion_tokens":4,"prompt_tokens_details":{
+                      "cached_tokens":0,"cache_creation_input_tokens":100,
+                      "ephemeral_5m_input_tokens":%d,"ephemeral_1h_input_tokens":%d}}
+                    """;
+            var shortWrite = streamUsage(server, "zenmux", CLAUDE, usage.formatted(100, 0));
+            var longWrite = streamUsage(server, "zenmux", CLAUDE, usage.formatted(0, 100));
+            assertThat(shortWrite.inputTokens()).isEqualTo(104);
+            assertThat(longWrite.inputTokens()).isEqualTo(104);
+            assertThat(longWrite.cacheCreationInputTokens()).isEqualTo(100);
+            assertThat(shortWrite.estimatedCostCny()).isPositive();
+            assertThat(longWrite.estimatedCostCny()).isGreaterThan(shortWrite.estimatedCostCny());
+        }
+    }
+
+    @Test
+    void domesticChatReportsCacheWithinPromptAndDistinguishesUnknownFromZero() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.start();
+            var hit = streamUsage(server, "deepseek", "deepseek-flash",
+                    """
+                    {"prompt_tokens":100,"completion_tokens":5,"prompt_cache_hit_tokens":90}
+                    """);
+            assertThat(hit.inputTokens()).isEqualTo(100);
+            assertThat(hit.cacheReadInputTokens()).isEqualTo(90);
+            assertThat(hit.estimatedCostCny()).isPositive();
+            var miss = streamUsage(server, "kimi-code", "k3.1-pro-highspeed", """
+                    {"prompt_tokens":100,"completion_tokens":5,"prompt_tokens_details":{
+                      "cached_tokens":0,"cache_write_tokens":80,"cache_creation_input_tokens":80}}
+                    """);
+            assertThat(miss.inputTokens()).isEqualTo(100);
+            assertThat(miss.cacheCreationInputTokens()).isEqualTo(80);
+            assertThat(miss.cacheReadReported()).isTrue();
+            assertThat(miss.estimatedCostCny()).isPositive();
+            var unknown = streamUsage(server, "kimi-code", "k3.1-pro-highspeed",
+                    "{\"prompt_tokens\":100,\"completion_tokens\":5}");
+            assertThat(unknown.cacheReadReported()).isFalse();
+            assertThat(unknown.estimatedCostCny()).isNull();
+            var malformed = streamUsage(server, "dashscope", "dashscope/qwen4-max", """
+                    {"prompt_tokens":100,"completion_tokens":5,"prompt_tokens_details":{
+                      "cached_tokens":20,"cache_write_tokens":-1}}
+                    """);
+            assertThat(malformed.totalTokens()).isEqualTo(105);
+            assertThat(malformed.estimatedCostCny()).isNull();
+        }
+    }
+
+    @Test
+    void responsesUseRequestedModelAndIncludeLongLivedWritesForBothAstraRoutes() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.start();
+            String usage = """
+                    {"input_tokens":100,"output_tokens":10,"input_tokens_details":{"cached_tokens":40,
+                    "cache_write_tokens":50,"cache_write_tokens_details":{"ttl_30m_tokens":20,"ttl_12h_tokens":30}}}
+                    """;
+            var direct = streamUsage(server, "openai", "gpt-6.3-astra", usage);
+            var gateway = streamUsage(server, "zenmux", "openai/gpt-6.3-astra", usage);
+            assertThat(direct).isEqualTo(gateway);
+            assertThat(direct.cacheCreationInputTokens()).isEqualTo(50);
+            var shortOnly = streamUsage(server, "openai", "gpt-6.3-astra", """
+                    {"input_tokens":100,"output_tokens":10,"input_tokens_details":{"cached_tokens":40,
+                    "cache_write_tokens":50}}
+                    """);
+            assertThat(direct.estimatedCostCny()).isGreaterThan(shortOnly.estimatedCostCny());
+        }
+    }
+
+    private Usage streamUsage(MockWebServer server, String provider, String model, String json) throws Exception {
+        JsonNode usage = mapper.readTree(json);
+        String frame = usage.has("input_tokens")
+                ? "{\"type\":\"response.completed\",\"response\":{\"output\":[],\"usage\":%s}}"
+                : "{\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}],\"usage\":%s}";
+        server.enqueue(new MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+                "data: " + frame.formatted(usage) + "\n\ndata: [DONE]\n\n"));
+        Capture capture = new Capture();
+        localProvider(server, provider).streamChat(model, List.of(Map.of("role", "user", "content", "hi")),
+                null, List.of(), 1024, new ThinkingConfig.Disabled(),
+                new LlmCallContext("usage", CancellationSignal.none()), capture);
+        assertThat(capture.error).isNull();
+        return capture.events.stream().filter(LlmStreamEvent.MessageDelta.class::isInstance)
+                .map(LlmStreamEvent.MessageDelta.class::cast).map(LlmStreamEvent.MessageDelta::usage)
+                .filter(java.util.Objects::nonNull).findFirst().orElseThrow();
     }
 
     @Test

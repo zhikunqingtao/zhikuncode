@@ -3,6 +3,7 @@ package com.aicodeassistant.session;
 import com.aicodeassistant.engine.QueryLoopState;
 import com.aicodeassistant.model.Message;
 import com.aicodeassistant.model.Usage;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -47,6 +48,20 @@ public final class SessionMessagePersistence implements QueryLoopState.MessagePe
         return meta.isEmpty() ? null : meta;
     }
 
+    private static Map<String, Object> persistableMeta(Usage usage) {
+        int read = Math.max(0, usage.cacheReadInputTokens());
+        int written = Math.max(0, usage.cacheCreationInputTokens());
+        Map<String, Object> meta = new LinkedHashMap<>();
+        if (read > 0 || written > 0) {
+            meta.put("cacheReadInputTokens", read);
+            meta.put("cacheCreationInputTokens", written);
+        }
+        // 正数已表明提供方报告了缓存读取，沿用旧格式以兼容相同 UUID 重放。
+        if (read == 0 && usage.cacheReadReported()) meta.put("cacheReadReported", true);
+        if (usage.estimatedCostCny() != null) meta.put("estimatedCostCny", usage.estimatedCostCny());
+        return meta.isEmpty() ? null : meta;
+    }
+
     @Override
     public void persist(Message message) {
         assertHealthy();
@@ -61,13 +76,8 @@ public final class SessionMessagePersistence implements QueryLoopState.MessagePe
                         user.meta());
                 case Message.AssistantMessage assistant -> {
                     Usage usage = assistant.usage() == null ? Usage.zero() : assistant.usage();
-                    int read = Math.max(0, usage.cacheReadInputTokens());
-                    int written = Math.max(0, usage.cacheCreationInputTokens());
-                    Map<String, Object> meta = read == 0 && written == 0 ? null
-                            : Map.of("cacheReadInputTokens", read, "cacheCreationInputTokens", written);
-
                     sessions.addMessageWithId(assistant.uuid(), sessionId, "assistant", assistant.content(),
-                            assistant.stopReason(), usage.inputTokens(), usage.outputTokens(), meta);
+                            assistant.stopReason(), usage.inputTokens(), usage.outputTokens(), persistableMeta(usage));
                 }
                 case Message.SystemMessage system -> sessions.addMessageWithId(
                         system.uuid(), sessionId, "system", system.content(), null, 0, 0,

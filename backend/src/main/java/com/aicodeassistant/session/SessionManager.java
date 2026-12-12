@@ -765,25 +765,28 @@ public class SessionManager {
     }
 
     /**
-     * 还原 assistant 消息的 Usage：input/output 保留本行原值，缓存读写量从 meta_json 读取。
-     * meta_json 缺失/非 String/空白/非法 JSON/非对象 → 缓存计数为 0，照常返回，不丢弃消息；
-     * 单项仅接受非负 Java int（整型、可转 int、>=0），非法项单独置 0，不影响另一项。
+     * 从消息行还原用量。旧记录仅在缓存读取为正时能确认命中情况，缺失的费用留空。
      */
     private Usage readAssistantUsage(int inputTokens, int outputTokens, Object metaJson) {
         int read = 0;
         int written = 0;
+        boolean readReported = false;
+        Double estimatedCostCny = null;
         if (metaJson instanceof String text && !text.isBlank()) {
             try {
                 com.fasterxml.jackson.databind.JsonNode meta = objectMapper.readTree(text);
                 if (meta != null && meta.isObject()) {
                     read = nonNegativeIntOrZero(meta.path("cacheReadInputTokens"));
                     written = nonNegativeIntOrZero(meta.path("cacheCreationInputTokens"));
+                    readReported = meta.path("cacheReadReported").booleanValue();
+                    var cost = meta.path("estimatedCostCny");
+                    if (cost.isNumber()) estimatedCostCny = cost.doubleValue();
                 }
             } catch (Exception invalidMeta) {
                 // 非法 meta_json 不影响消息还原：缓存计数按 0 处理
             }
         }
-        return new Usage(inputTokens, outputTokens, read, written);
+        return new Usage(inputTokens, outputTokens, read, written, readReported, estimatedCostCny);
     }
 
     private static int nonNegativeIntOrZero(com.fasterxml.jackson.databind.JsonNode node) {

@@ -3,6 +3,8 @@ package com.aicodeassistant.websocket;
 import com.aicodeassistant.engine.QueryMessageHandler;
 import com.aicodeassistant.model.*;
 import com.aicodeassistant.service.CostTrackerService;
+import com.aicodeassistant.service.PublicMessageProjection;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +60,25 @@ class AssistantSegmentContractTest {
         assertThat(boundaryFrame.get("task_id")).isEqualTo("A");
         assertThat(boundaryFrame.get("ts")).isInstanceOf(Long.class);
         verify(sessions, times(2)).getPrincipalsForSession("session", true);
+    }
+
+    @Test void segmentAndCommittedUsageMatchPublicHistoryForReportedMisses() {
+        Usage usage = new Usage(12, 4, 0, 0, true, 0.012);
+        var assistant = new Message.AssistantMessage("assistant", Instant.EPOCH, List.of(), "end_turn", usage);
+        handler.onAssistantMessage(assistant);
+        controller.sendMessageComplete("session", usage, "end_turn", "run", null, List.of(assistant));
+
+        var payloads = ArgumentCaptor.forClass(Object.class);
+        verify(messaging, times(2)).convertAndSendToUser(eq("principal"), eq("/queue/messages"), payloads.capture());
+        var segment = (Map<?, ?>) ((Map<?, ?>) payloads.getAllValues().getFirst()).get("message");
+        var completion = (Map<?, ?>) payloads.getAllValues().getLast();
+        var committed = (Map<?, ?>) ((List<?>) completion.get("committedMessages")).getFirst();
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var history = mapper.valueToTree(new PublicMessageProjection().project(assistant)).path("usage");
+        assertThat(history.path("cacheReadReported").booleanValue()).isTrue();
+        assertThat(history.path("estimatedCostCny").doubleValue()).isEqualTo(0.012);
+        assertThat(history).isEqualTo(mapper.valueToTree(segment.get("usage")));
+        assertThat(committed.get("usage")).isEqualTo(segment.get("usage"));
     }
 
     @Test void contextAndTimeWeightedSpeedKeepResponseAndRunUsageSeparate() {

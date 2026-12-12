@@ -45,6 +45,10 @@ export interface Usage {
     outputTokens: number;
     cacheReadInputTokens: number;
     cacheCreationInputTokens: number;
+    /** 供应商是否报告了缓存读取量，区分未上报和确认未命中。 */
+    cacheReadReported?: boolean;
+    /** 按本次调用的官方 API 单价估算，未定价时留空。 */
+    estimatedCostCny?: number | null;
 }
 
 // ==================== ServerMessage 25 种类型 — 对齐 §8.5.1a ====================

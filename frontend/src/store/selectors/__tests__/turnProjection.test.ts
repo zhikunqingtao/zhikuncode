@@ -57,7 +57,30 @@ it('按用户指令累计用量，工具回传、追加指令和未报告的步�
         userToolResultCarrier('tool', 5), assistantMsg('a3', 6), userText('steering', 7),
         { ...assistantMsg('a4', 8), usage: { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } },
     ];
-    expect(recordedTokens(messages, new Set(['steering']))).toEqual({ turn: 4, session: 6 });
+    expect(recordedTokens(messages, new Set(['steering']))).toEqual({
+        turn: 4, session: 6, turnCostCny: null, sessionCostCny: null, cacheHitRate: null,
+    });
+});
+
+it('只累计已报告的费用和命中率，识别明确的零值、历史正命中和未上报明细', () => {
+    const legacy = assistantMsg('a1', 1);
+    const free = {
+        ...assistantMsg('a2', 3),
+        usage: { inputTokens: 100, outputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 30,
+            cacheReadReported: true, estimatedCostCny: 0 },
+    };
+    expect(recordedTokens([legacy, userText('q2', 2), free])).toEqual({
+        turn: 102, session: 104, turnCostCny: 0, sessionCostCny: null, cacheHitRate: 0,
+    });
+    const oldHit = {
+        ...assistantMsg('a3', 4),
+        usage: { inputTokens: 300, outputTokens: 10, cacheReadInputTokens: 200, cacheCreationInputTokens: 0 },
+    };
+    expect(recordedTokens([free, oldHit])).toMatchObject({ turnCostCny: null, cacheHitRate: 0.5 });
+    expect(recordedTokens([oldHit, legacy, free])).toMatchObject({ turnCostCny: null, cacheHitRate: null });
+    expect(recordedTokens([free, userText('q3', 5)])).toMatchObject({
+        turnCostCny: null, sessionCostCny: 0, cacheHitRate: null,
+    });
 });
 
 describe('isInstructionalUserMessage', () => {

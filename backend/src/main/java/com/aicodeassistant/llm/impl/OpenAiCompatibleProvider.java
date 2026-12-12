@@ -51,6 +51,11 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleProvider.class);
     private static final MediaType JSON_MEDIA = MediaType.parse("application/json");
     private static final String ZENMUX_ASTRA = "openai/gpt-6.3-astra";
+    /** 这些 Chat 接口的 prompt_tokens 已包含缓存读写。 */
+    private static final Set<String> INCLUSIVE_CHAT_CACHE_MODELS = Set.of(
+            "deepseek-flash", "deepseek-v4.1-flash", "glm-5.4", BailianTokenPlanModels.GLM_54,
+            "qwen4-max", DashScopeModels.QWEN4_MAX, "kimi-k3.1-pro-highspeed", "k3.1-pro-highspeed",
+            "MiniMax-M4", MinimaxTokenPlanModels.M4);
     private static final Set<String> ZENMUX_RESPONSES_MODELS = Set.of(
             "openai/gpt-5.6-sol",
             ZENMUX_ASTRA,
@@ -712,6 +717,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         String callId = callContext.requestId();
         Call call = attempt.newCall(httpClient, request);
         ResponsesStreamState streamState = new ResponsesStreamState();
+        streamState.model = model;
         if (isOpenAiAstra(model)) streamState.astraRequestId = callId;
 
         try (AutoCloseable ignored = LlmCallRegistration.register(activeCalls, callId, call,
@@ -1037,9 +1043,6 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     private void completeResponses(JsonNode response, boolean incomplete,
                                    ResponsesStreamState state,
                                    StreamChatCallback callback) {
-        // 等价方式：astraRequestId 仅在直连 Astra 的 streamResponses 中赋值，
-        // 以此判定直连 Astra（保留原方法签名，兼容既有反射测试）。
-        boolean directAstra = state.astraRequestId != null;
         JsonNode output = response.path("output");
         if (!output.isArray()) {
             failResponsesText("ZENMUX_RESPONSES_OUTPUT_MISSING", state, callback);
@@ -1101,7 +1104,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             callback.onEvent(new LlmStreamEvent.BlockStop(call.outputIndex()));
         }
         callback.onEvent(new LlmStreamEvent.MessageDelta(
-                parseResponsesUsage(response.path("usage"), directAstra),
+                parseUsage(response.path("usage"), state.model, true),
                 incomplete ? "max_tokens" : hasFunctionCall ? "tool_use" : "end_turn"));
         state.terminal = true;
         callback.onComplete();
@@ -1123,18 +1126,6 @@ public class OpenAiCompatibleProvider implements LlmProvider {
         callback.onError(new LlmApiException(message, false));
     }
 
-    private Usage parseResponsesUsage(JsonNode usage, boolean directAstra) {
-        if (usage == null || !usage.isObject()
-                || (!usage.hasNonNull("input_tokens") && !usage.hasNonNull("output_tokens"))) {
-            return null;
-        }
-        return new Usage(
-                usage.path("input_tokens").asInt(0),
-                usage.path("output_tokens").asInt(0),
-                usage.path("input_tokens_details").path("cached_tokens").asInt(0),
-                directAstra ? usage.path("input_tokens_details").path("cache_write_tokens").asInt(0) : 0);
-    }
-
     /**
      * 直连 Astra 终止事件的缓存用量诊断日志（ASTRA_CACHE_USAGE）。
      * 仅记录官方明确上报的非负 int；缺失/负数/小数/字符串/溢出记 null。
@@ -1152,17 +1143,17 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             log.info("ASTRA_CACHE_USAGE requestId={} event={} inputTokens={} cachedTokens={}"
                             + " cacheWriteTokens={} ttl30mTokens={} ttl12hTokens={}",
                     state.astraRequestId, type,
-                    astraUsageInt(usage.path("input_tokens")),
-                    astraUsageInt(details.path("cached_tokens")),
-                    astraUsageInt(details.path("cache_write_tokens")),
-                    astraUsageInt(writeDetails.path("ttl_30m_tokens")),
-                    astraUsageInt(writeDetails.path("ttl_12h_tokens")));
+                    tokenCount(usage.path("input_tokens")),
+                    tokenCount(details.path("cached_tokens")),
+                    tokenCount(details.path("cache_write_tokens")),
+                    tokenCount(writeDetails.path("ttl_30m_tokens")),
+                    tokenCount(writeDetails.path("ttl_12h_tokens")));
         } catch (Exception loggingFailure) {
             log.debug("ASTRA_CACHE_USAGE logging failed", loggingFailure);
         }
     }
 
-    private static Integer astraUsageInt(JsonNode node) {
+    private static Integer tokenCount(JsonNode node) {
         return node != null && node.isIntegralNumber() && node.canConvertToInt() && node.intValue() >= 0
                 ? node.intValue() : null;
     }
@@ -1668,7 +1659,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
                 if (diagnostics != null && chunk.has("error")) diagnostics.recordIssue("provider_error_frame");
                 // usage-only chunk
                 if (chunk.has("usage")) {
-                    Usage usage = parseUsage(chunk.get("usage"), model);
+                    Usage usage = parseUsage(chunk.get("usage"), model, false);
                     // 只补 usage，不覆盖前一个非空 finish_reason。
                     callback.onEvent(new LlmStreamEvent.MessageDelta(usage, null));
                 }
@@ -1770,7 +1761,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
                         entry.getValue().stopEmitted = true;
                     }
                 }
-                Usage usage = parseUsage(chunk.get("usage"), model);
+                Usage usage = parseUsage(chunk.get("usage"), model, false);
                 callback.onEvent(new LlmStreamEvent.MessageDelta(usage, finishReason));
             }
 
@@ -1885,29 +1876,52 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     // 内部辅助
     // ═══════════════════════════════════════════
 
-    private Usage parseUsage(JsonNode usageNode, String model) {
-        if (usageNode == null || !usageNode.isObject()
-                || (!usageNode.hasNonNull("prompt_tokens") && !usageNode.hasNonNull("completion_tokens"))) {
-            return null;
+    /** 同一写入量可能以多个别名出现。缺省按零处理，格式错误则放弃估价。 */
+    private static Integer writeCount(JsonNode... fields) {
+        for (var field : fields) {
+            if (!field.isMissingNode() && !field.isNull()) return tokenCount(field);
         }
-        int prompt = usageNode.path("prompt_tokens").asInt(0);
-        int completion = usageNode.path("completion_tokens").asInt(0);
-        if (isZenMuxClaude(model)) {
-            // Anthropic 语义：prompt_tokens 只含未缓存输入，缓存读写是并列明细；
-            // inputTokens 上报完整输入，缓存读写作为其中明细，避免总量漏计。
-            JsonNode details = usageNode.path("prompt_tokens_details");
-            int cached = details.path("cached_tokens").asInt(0);
-            int created = details.path("cacheCreationInputTokens").asInt(
-                    details.path("cache_creation_input_tokens").asInt(0));
-            long fullInput = (long) prompt + cached + created;
-            return new Usage((int) Math.min(Integer.MAX_VALUE, fullInput), completion, cached, created);
+        return 0;
+    }
+
+    /** 按请求的本地模型 ID 给累计快照估价。仅最终保留的助手消息参与汇总。 */
+    private Usage parseUsage(JsonNode usage, String model, boolean responses) {
+        if (usage == null || !usage.isObject()) return null;
+        String inputKey = responses ? "input_tokens" : "prompt_tokens";
+        String outputKey = responses ? "output_tokens" : "completion_tokens";
+        if (!usage.hasNonNull(inputKey) && !usage.hasNonNull(outputKey)) return null;
+        int input = usage.path(inputKey).asInt(0);
+        int output = usage.path(outputKey).asInt(0);
+        boolean claude = isZenMuxClaude(model);
+        if (!responses && !claude && (model == null || !INCLUSIVE_CHAT_CACHE_MODELS.contains(model))) {
+            return new Usage(input, output, 0, 0);
         }
-        return new Usage(
-                prompt,
-                completion,
-                0, // cache_read — OpenAI 标准 API 无此字段
-                0  // cache_write
-        );
+
+        JsonNode details = usage.path(inputKey + "_details");
+        Integer read = tokenCount(details.path("cached_tokens"));
+        if (read == null) read = tokenCount(usage.path("prompt_cache_hit_tokens"));
+        int cached = read == null ? 0 : read;
+        // ZenMux Claude 的通用写入字段可能为零，优先沿用原有的缓存创建量。
+        Integer written = claude
+                ? writeCount(details.path("cacheCreationInputTokens"), details.path("cache_creation_input_tokens"),
+                        details.path("cache_write_tokens"))
+                : writeCount(details.path("cache_write_tokens"), details.path("cacheCreationInputTokens"),
+                        details.path("cache_creation_input_tokens"));
+        JsonNode ttl = details.path("cache_write_tokens_details");
+        Integer longWritten = writeCount(ttl.path("ttl_12h_tokens"), ttl.path("ttl_1h_tokens"),
+                claude ? details.path("ephemeral_1h_input_tokens") : JsonNodeFactory.instance.missingNode(),
+                details.path("cache_creation").path("ephemeral_1h_input_tokens"));
+
+        // 只有 ZenMux Claude 的 prompt_tokens 不含缓存，其余接口已包含缓存读写。
+        int created = written == null ? 0 : written;
+        long fullInput = claude ? (long) input + cached + created : input;
+        int tokens = (int) Math.min(Integer.MAX_VALUE, fullInput);
+        ApiTokenPrice price = ApiTokenPrice.lookup(model, tokens);
+        Double cost = price != null && read != null && written != null && longWritten != null
+                && fullInput <= Integer.MAX_VALUE
+                && tokenCount(usage.path(inputKey)) != null && tokenCount(usage.path(outputKey)) != null
+                ? price.estimate(tokens, output, cached, written, longWritten) : null;
+        return new Usage(tokens, output, cached, created, read != null, cost);
     }
 
     /** ZenMux Chat Completions reasoning continuation. Never stores a public-message snapshot. */
@@ -2346,6 +2360,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
 
     /** Per-request Responses SSE lifecycle state. */
     private static final class ResponsesStreamState {
+        String model;
         boolean progressEmitted;
         boolean terminal;
         String astraRequestId;

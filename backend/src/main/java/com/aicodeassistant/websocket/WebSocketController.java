@@ -2114,13 +2114,16 @@ public class WebSocketController implements PermissionNotifier {
                     map.put("timestamp", a.timestamp() != null ? a.timestamp().toEpochMilli() : 0);
                     map.put("content", convertContentBlocksForWs(a.content()));
                     map.put("stopReason", a.stopReason());
-                    if (a.usage() != null) {
-                        map.put("usage", Map.of(
-                            "inputTokens", a.usage().inputTokens(),
-                            "outputTokens", a.usage().outputTokens(),
-                            "cacheReadInputTokens", a.usage().cacheReadInputTokens(),
-                            "cacheCreationInputTokens", a.usage().cacheCreationInputTokens()
-                        ));
+                    Usage usage = a.usage();
+                    if (usage != null) {
+                        Map<String, Object> details = new LinkedHashMap<>();
+                        details.put("inputTokens", usage.inputTokens());
+                        details.put("outputTokens", usage.outputTokens());
+                        details.put("cacheReadInputTokens", usage.cacheReadInputTokens());
+                        details.put("cacheCreationInputTokens", usage.cacheCreationInputTokens());
+                        if (usage.cacheReadReported()) details.put("cacheReadReported", true);
+                        if (usage.estimatedCostCny() != null) details.put("estimatedCostCny", usage.estimatedCostCny());
+                        map.put("usage", details);
                     }
                 }
                 case com.aicodeassistant.model.Message.SystemMessage s -> {

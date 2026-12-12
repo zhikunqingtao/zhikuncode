@@ -67,21 +67,49 @@ export function isInstructionalUserMessage(
     return msg.content.some(block => block.type === 'text' || block.type === 'image');
 }
 
-/** 仅统计助手消息已报告的用量。整轮回执和缓存明细不再重复相加。 */
+/** 按已结算的助手消息统计。缓存读写已含在输入内，缺少明细时不展示不完整的比率或费用。 */
 export function recordedTokens(messages: readonly Message[], steeringIds?: ReadonlySet<string>) {
     let turn = 0;
     let session = 0;
+    let turnCostCny: number | null = 0;
+    let sessionCostCny: number | null = 0;
+    let turnInput = 0;
+    let turnCacheRead: number | null = 0;
     for (const message of messages) {
         if (message.type === 'user' && !message.meta?.internalContinuation
-                && isInstructionalUserMessage(message, steeringIds)) turn = 0;
+                && isInstructionalUserMessage(message, steeringIds)) {
+            turn = 0;
+            turnCostCny = 0;
+            turnInput = 0;
+            turnCacheRead = 0;
+        }
         if (message.type !== 'assistant' || !message.usage) continue;
-        const { inputTokens, outputTokens } = message.usage;
+        const { inputTokens, outputTokens, cacheReadInputTokens, cacheReadReported, estimatedCostCny } = message.usage;
         const tokens = inputTokens + outputTokens;
         if (!Number.isFinite(tokens) || tokens <= 0) continue;
         turn += tokens;
         session += tokens;
+        if (estimatedCostCny == null || !Number.isFinite(estimatedCostCny) || estimatedCostCny < 0) {
+            turnCostCny = null;
+            sessionCostCny = null;
+        } else {
+            if (turnCostCny !== null) turnCostCny += estimatedCostCny;
+            if (sessionCostCny !== null) sessionCostCny += estimatedCostCny;
+        }
+        if (inputTokens > 0 && turnCacheRead !== null) {
+            turnInput += inputTokens;
+            // 旧记录没有上报标志，只有正数能确认曾收到缓存明细。
+            const reported = cacheReadReported || cacheReadInputTokens > 0;
+            turnCacheRead = reported && cacheReadInputTokens >= 0 && cacheReadInputTokens <= inputTokens
+                ? turnCacheRead + cacheReadInputTokens : null;
+        }
     }
-    return { turn, session };
+    return {
+        turn, session,
+        turnCostCny: turn > 0 ? turnCostCny : null,
+        sessionCostCny: session > 0 ? sessionCostCny : null,
+        cacheHitRate: turnInput > 0 && turnCacheRead !== null ? turnCacheRead / turnInput : null,
+    };
 }
 
 /**
