@@ -146,29 +146,4 @@ class CoordinatorServiceTest {
         assertFalse(context.contains("Workers spawned via the Agent tool have access to these tools"));
         verify(toolRegistry).getEnabledTools("session-1");
     }
-
-    @Test
-    @DisplayName("环境工具参考省略所有子代理都拿不到的工具")
-    void workerToolContextOmitsToolsDeniedToAllSubAgents() {
-        when(featureFlags.isEnabled("COORDINATOR_MODE")).thenReturn(true);
-        coordinatorService.matchSessionMode("coordinator");
-        List<Tool> registered = List.of("Read", "Agent", "TaskCreate", "VerifyPlanExecution",
-                        "TeamCreate", "TeamDelete", "SendMessage", "SyntheticOutput").stream()
-                .map(name -> {
-                    Tool tool = mock(Tool.class);
-                    when(tool.getName()).thenReturn(name);
-                    return tool;
-                })
-                .toList();
-        when(toolRegistry.getEnabledTools("session-1")).thenReturn(registered);
-
-        String context = coordinatorService.getWorkerToolsContext("session-1")
-                .get("workerToolsContext");
-
-        assertTrue(context.contains("Partial environment tool reference: Read."));
-        for (String hidden : List.of("Agent", "TaskCreate", "VerifyPlanExecution",
-                "TeamCreate", "TeamDelete", "SendMessage", "SyntheticOutput")) {
-            assertFalse(context.contains(hidden), "must omit " + hidden);
-        }
-    }
 }

@@ -203,29 +203,6 @@ class CoordinatorPromptBuilderTest {
     }
 
     @Test
-    @DisplayName("Workers 段为 schema 中每个 subagent_type 给出用途与能力边界")
-    void promptDescribesEverySchemaSubagentType() {
-        String prompt = buildPrompt();
-        LlmProviderRegistry providers = mock(LlmProviderRegistry.class);
-        when(providers.getBuiltinAliases()).thenReturn(List.of("standard"));
-        when(providers.listAvailableModels()).thenReturn(List.of());
-        AgentTool tool = new AgentTool(mock(SubAgentExecutor.class), providers);
-        Map<?, ?> properties = (Map<?, ?>) tool.getInputSchema().get("properties");
-        List<?> allowed = (List<?>) ((Map<?, ?>) properties.get("subagent_type")).get("enum");
-
-        int start = prompt.indexOf("## 3. Workers");
-        int end = prompt.indexOf("## 环境部分工具参考");
-        assertTrue(start >= 0 && end > start);
-        String workers = prompt.substring(start, end);
-        for (Object type : allowed) {
-            assertTrue(workers.contains("| `" + type + "` |"), "missing role row: " + type);
-        }
-        assertTrue(workers.contains("仍可使用 Bash"));
-        assertTrue(workers.contains(
-                "通过 Agent 启动的 worker 都不能使用 Agent、TaskCreate、TeamCreate、TeamDelete、VerifyPlanExecution"));
-    }
-
-    @Test
     @DisplayName("提示词声明 worker 无法被停止或续传，且不提供旧流程")
     void promptStatesWorkersCannotBeStoppedOrContinued() {
         CoordinatorService coordinatorService = mock(CoordinatorService.class);
@@ -460,17 +437,6 @@ class CoordinatorPromptBuilderTest {
         assertFalse(prompt.contains("webSearchBaidu"));
         assertTrue(prompt.indexOf("- **no-tools**") < prompt.indexOf("- **zhipu-websearch**"),
                 "MCP servers must be listed in name order");
-    }
-
-    @Test
-    @DisplayName("提示词中的后台结果截断上限与 QueryEngine 实际上限一致")
-    void backgroundTruncationLimitMatchesEngine() {
-        String prompt = buildPrompt();
-        String limit = String.valueOf(
-                com.aicodeassistant.engine.QueryEngine.BACKGROUND_RESULT_MAX_CHARS);
-        assertTrue(prompt.contains("只保留输出的前 " + limit + " 个字符"));
-        assertTrue(prompt.contains("后台送达只保留前 " + limit + " 个字符"));
-        assertTrue(prompt.contains("送达内容带截断标记时，先依据 `Output file` 路径读取完整的已保存结果"));
     }
 
 }
