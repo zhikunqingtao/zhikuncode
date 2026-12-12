@@ -24,7 +24,7 @@ services:
       - "JAVA_OPTS=${JAVA_OPTS:--Xms256m -Xmx1024m --enable-preview}"
       # ---- Multi-Provider LLM (Recommended) ----
       - LLM_PROVIDER_OPENAI_API_KEY=${LLM_PROVIDER_OPENAI_API_KEY:-}
-      - LLM_PROVIDER_OPENAI_MODELS=${LLM_PROVIDER_OPENAI_MODELS:-gpt-6.2-astra}
+      - LLM_PROVIDER_OPENAI_MODELS=${LLM_PROVIDER_OPENAI_MODELS:-gpt-6.3-astra}
       - LLM_PROVIDER_DASHSCOPE_API_KEY=${LLM_PROVIDER_DASHSCOPE_API_KEY:-}
       - LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY=${LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY:-}
       - LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS=${LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_MODELS:-deepseek-v4.1-flash,bailian/glm-5.4,qwen4-max}
@@ -39,7 +39,7 @@ services:
       - LLM_PROVIDER_MINIMAX_TOKEN_PLAN_API_KEY=${LLM_PROVIDER_MINIMAX_TOKEN_PLAN_API_KEY:-}
       - LLM_PROVIDER_MINIMAX_TOKEN_PLAN_MODELS=${LLM_PROVIDER_MINIMAX_TOKEN_PLAN_MODELS:-minimax-plan/MiniMax-M4}
       - LLM_PROVIDER_ZENMUX_API_KEY=${LLM_PROVIDER_ZENMUX_API_KEY:-}
-      - LLM_PROVIDER_ZENMUX_MODELS=${LLM_PROVIDER_ZENMUX_MODELS:-anthropic/claude-fable-5.2,anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,openai/gpt-6.2-astra,google/gemini-4-neon,x-ai/grok-4.7,meta/muse-wonder-1.0}
+      - LLM_PROVIDER_ZENMUX_MODELS=${LLM_PROVIDER_ZENMUX_MODELS:-anthropic/claude-fable-5.2,anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,openai/gpt-6.3-astra,google/gemini-4-neon,x-ai/grok-4.7,meta/muse-wonder-1.0}
       - LLM_PROVIDER_OPENROUTER_API_KEY=${LLM_PROVIDER_OPENROUTER_API_KEY:-}
       - LLM_PROVIDER_OPENROUTER_MODELS=${LLM_PROVIDER_OPENROUTER_MODELS:-openrouter/anthropic/claude-fable-5.2}
       - LLM_FAST_MODEL=${LLM_FAST_MODEL:-deepseek-v4.1-flash}

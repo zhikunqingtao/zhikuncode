@@ -22,9 +22,9 @@ public class ModelRegistry {
     // 内置模型映射表
     private static final Map<String, ModelCapabilities> BUILTIN_MODELS = Map.ofEntries(
         // OpenAI
-        // https://developers.openai.com/api/docs/models/gpt-6.2-astra (2026-11-02).
+        // https://developers.openai.com/api/docs/models/gpt-6.3-astra (2026-12-12).
         // 4 张图片为应用保守上限；费用显示为基础档 per-1k，不含长上下文加价。
-        entry("gpt-6.2-astra",     cacheCaps("gpt-6.2-astra", "GPT-6.2 Astra（OpenAI）", 128000, 1050000, true, true, true, 4, true, 0.010, 0.050, ModelCapabilities.ImageInputMode.URL)),
+        entry("gpt-6.3-astra",     cacheCaps("gpt-6.3-astra", "GPT-6.3 Astra（OpenAI）", 128000, 1050000, true, true, true, 4, true, 0.008, 0.040, ModelCapabilities.ImageInputMode.URL)),
         entry("gpt-5.6-sol",       caps("gpt-5.6-sol",       "GPT-5.6-Sol",      128000, 1050000, true, true, true, 10, true, 0.005, 0.03)),
         entry("gpt-5.4-mini",      caps("gpt-5.4-mini",      "GPT-5.4 Mini",     128000, 400000,  true, true, true, 10, true, 0.00075, 0.0045)),
         // Anthropic
@@ -38,12 +38,12 @@ public class ModelRegistry {
         entry("anthropic/claude-sonnet-5.5", cacheCaps("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5（ZenMux）", 64000, 1000000, true, false, true, 5, true, 0.002, 0.010, ModelCapabilities.ImageInputMode.BASE64_ONLY)),
         entry("anthropic/claude-haiku-5.5",  cacheCaps("anthropic/claude-haiku-5.5",  "Claude Haiku 5.5（ZenMux）",  64000, 1000000, true, false, true, 5, true, 0.0001, 0.0005, ModelCapabilities.ImageInputMode.BASE64_ONLY)),
         // OpenAI via ZenMux (openai/ 前缀 = zenmux 中转)
-        entry("openai/gpt-6.2-astra", caps("openai/gpt-6.2-astra", "GPT-6.2 Astra（ZenMux）", 128000, 1050000, true,  true, true, 4, true, 0.010, 0.050)),
+        entry("openai/gpt-6.3-astra", caps("openai/gpt-6.3-astra", "GPT-6.3 Astra（ZenMux）", 128000, 1050000, true,  true, true, 4, true, 0.008, 0.040)),
         // Google via ZenMux (google/ 前缀 = zenmux 中转)
         // Gemini 4 Neon：应用输出预算 65536；ZenMux 于 2026-11-12 展示的折后输入/输出价格为每百万 token $2/$10。
         entry("google/gemini-4-neon",       caps("google/gemini-4-neon",       "Gemini 4 Neon（ZenMux）",     65536, 1048576, true, true, true, 4, true, 0.002, 0.010)),
         // xAI via ZenMux
-        // Grok 4.7：2026-09-21 核对 ZenMux 目录与 Responses 探测；价格取基础档 $2/$6 per M 换算 per-1k，≥200K 提示按 $4/$12 计且界面估算不按阶梯（同 GPT-6.2 Astra）。
+        // Grok 4.7：2026-09-21 核对 ZenMux 目录与 Responses 探测；价格取基础档 $2/$6 per M 换算 per-1k，≥200K 提示按 $4/$12 计且界面估算不按阶梯（同 GPT-6.3 Astra）。
         entry("x-ai/grok-4.7", caps("x-ai/grok-4.7", "xAI Grok 4.7（ZenMux）", 65536, 500000, true, true, true, 4, true, 0.002, 0.006)),
         // Meta via ZenMux (meta/ 前缀 = zenmux 中转)
         // Muse Wonder 1.0：2026-10-17 核对 ZenMux 目录与 Responses 探测（1M 上下文 / 128000 输出 / 图片 + 工具 + Responses 推理）。

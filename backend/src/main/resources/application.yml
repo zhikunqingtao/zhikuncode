@@ -78,13 +78,13 @@ llm:
   # ===== 多 Provider 配置（推荐）=====
   # 支持同时接入多个 LLM 服务商，前端可自由切换
   providers:
-    # OpenAI 官方直连；与 ZenMux 的 openai/gpt-6.2-astra 独立路由。
-    # GPT-6.2 Astra 使用 Responses API、max 推理，支持图片和 1,050,000 token 上下文。
+    # OpenAI 官方直连；与 ZenMux 的 openai/gpt-6.3-astra 独立路由。
+    # GPT-6.3 Astra 使用 Responses API、max 推理，支持图片和 1,050,000 token 上下文。
     openai:
       api-key: ${LLM_PROVIDER_OPENAI_API_KEY:}
       base-url: https://api.openai.com/v1
-      default-model: gpt-6.2-astra
-      models: ${LLM_PROVIDER_OPENAI_MODELS:gpt-6.2-astra}
+      default-model: gpt-6.3-astra
+      models: ${LLM_PROVIDER_OPENAI_MODELS:gpt-6.3-astra}
     dashscope:
       api-key: ${LLM_PROVIDER_DASHSCOPE_API_KEY:}
       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
@@ -143,7 +143,7 @@ llm:
       api-key: ${LLM_PROVIDER_ZENMUX_API_KEY:}
       base-url: https://zenmux.ai/api/v1
       default-model: anthropic/claude-fable-5.2
-      models: ${LLM_PROVIDER_ZENMUX_MODELS:anthropic/claude-fable-5.2,anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,openai/gpt-6.2-astra,google/gemini-4-neon,x-ai/grok-4.7,meta/muse-wonder-1.0}
+      models: ${LLM_PROVIDER_ZENMUX_MODELS:anthropic/claude-fable-5.2,anthropic/claude-opus-5.5,anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,openai/gpt-6.3-astra,google/gemini-4-neon,x-ai/grok-4.7,meta/muse-wonder-1.0}
       key-selection-strategy: PRIORITY_FAILOVER
   # ===== 单 Provider 配置（向后兼容）=====
   # 如果 llm.providers 为空，回退到此配置
@@ -399,7 +399,8 @@ model:
       supportsToolUse: true
       supportsVision: true
       supportsStreaming: true
-    openai/gpt-6.2-astra:
+    # Spring 绑定 Map 时需要方括号保留模型 ID 中的斜杠和版本号里的点。
+    "[openai/gpt-6.3-astra]":
       contextWindow: 1050000
       tokenCharRatio: 3.5
       outputMaxTokens: 128000

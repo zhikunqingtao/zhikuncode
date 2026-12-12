@@ -29,7 +29,8 @@ class OpenAiCompatibleProviderCacheTest {
             for (String[] target : List.of(new String[]{"custom", CLAUDE},
                     new String[]{"zenmux", CLAUDE},
                     new String[]{"zenmux", "deepseek/deepseek-chat"},
-                    new String[]{"zenmux", "openai/gpt-6.2-astra"})) {
+                    new String[]{"openai", "gpt-6.3-astra"},
+                    new String[]{"zenmux", "openai/gpt-6.3-astra"})) {
                 enqueueSyncCompletion(server);
                 assertThat(localProvider(server, target[0]).chatSync(target[1], "system", "user",
                         1024, null, 10000)).isEqualTo("OK");
@@ -37,6 +38,11 @@ class OpenAiCompatibleProviderCacheTest {
                 JsonNode body = mapper.readTree(recorded.getBody().readUtf8());
                 assertThat(recorded.getPath()).isEqualTo("/api/v1/chat/completions");
                 assertThat(recorded.getHeader("x-api-key")).isNull();
+                assertThat(body.path("model").asText()).isEqualTo(target[1]);
+                if (target[1].endsWith("-astra")) {
+                    assertThat(body.path("max_completion_tokens").asInt()).isEqualTo(1024);
+                    assertThat(body.has("max_tokens")).isFalse();
+                }
                 assertThat(body.path("stream").asBoolean()).isFalse();
                 assertThat(body.path("messages").get(0).path("content").asText()).isEqualTo("system");
                 assertThat(body.path("messages").get(1).path("content").asText()).isEqualTo("user");

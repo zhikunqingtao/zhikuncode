@@ -694,7 +694,7 @@ LLM_PROVIDER_MINIMAX_API_KEY=your-minimax-api-key-here
 # LLM_PROVIDER_MINIMAX_TOKEN_PLAN_API_KEY=your-minimax-token-plan-api-key
 # LLM_PROVIDER_MINIMAX_TOKEN_PLAN_MODELS=minimax-plan/MiniMax-M4
 
-# ZenMux default catalog: Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / GPT-6.2 Astra / Gemini 4 Neon / Grok 4.7 / Muse Wonder 1.0
+# ZenMux default catalog: Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / GPT-6.3 Astra / Gemini 4 Neon / Grok 4.7 / Muse Wonder 1.0
 # Supports comma-separated multi-key: subscription key (sk-ss-v1- prefix) first,
 # pay-as-you-go key (sk-ai-v1- prefix) as fallback; auto cooldown 15 min and switch on
 # 402 quote_exceeded / 404 model_not_available.
@@ -720,7 +720,7 @@ To use single-Provider mode, clear all `LLM_PROVIDER_*_API_KEY` values in `.env`
 | **Zhipu (GLM)** | `https://open.bigmodel.cn/api/paas/v4` | glm-5.4 | China direct access |
 | **MiniMax** | `https://api.minimax.chat/v1` | MiniMax-M4 | 1M context window; pay-as-you-go |
 | **MiniMax M Plan subscription** | `https://api.minimax.cn/v1` | minimax-plan/MiniMax-M4 | Separate subscription key, routed independently from the pay-as-you-go channel; zero estimated cost |
-| **ZenMux (Multi-Model Gateway)** | `https://zenmux.ai/api/v1` | anthropic/claude-fable-5.2 / anthropic/claude-opus-5.5 / anthropic/claude-sonnet-5.5 / anthropic/claude-haiku-5.5 / openai/gpt-6.2-astra / google/gemini-4-neon / x-ai/grok-4.7 / meta/muse-wonder-1.0 | Responses reasoning/tool continuation for OpenAI, Google, xAI, and Meta models · Image support |
+| **ZenMux (Multi-Model Gateway)** | `https://zenmux.ai/api/v1` | anthropic/claude-fable-5.2 / anthropic/claude-opus-5.5 / anthropic/claude-sonnet-5.5 / anthropic/claude-haiku-5.5 / openai/gpt-6.3-astra / google/gemini-4-neon / x-ai/grok-4.7 / meta/muse-wonder-1.0 | Responses reasoning/tool continuation for OpenAI, Google, xAI, and Meta models · Image support |
 | **OpenAI** | `https://api.openai.com/v1` | gpt-5.6-sol / gpt-5.4-mini | Requires international network access |
 | **Local Ollama** | `http://localhost:11434/v1` | All Ollama models (ollama/*) | Fully offline |
 
@@ -1890,7 +1890,7 @@ Use [`.env.example`](../.env.example) as the template; complete defaults are def
 | Variable | Required | Default | Description |
 |----------|:---:|---------|-------------|
 | `LLM_PROVIDER_OPENAI_API_KEY` | — | Empty | Direct OpenAI API key; leave empty to skip registering this Provider |
-| `LLM_PROVIDER_OPENAI_MODELS` | — | gpt-6.2-astra | Direct OpenAI models (comma-separated); routed separately from ZenMux's `openai/gpt-6.2-astra` |
+| `LLM_PROVIDER_OPENAI_MODELS` | — | gpt-6.3-astra | Direct OpenAI models (comma-separated); routed separately from ZenMux's `openai/gpt-6.3-astra` |
 | `LLM_PROVIDER_DASHSCOPE_API_KEY` | — | — | Qwen/DashScope API Key |
 | `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY` | — | — | Alibaba Cloud Bailian Token Plan API Key |
 | `LLM_PROVIDER_DEEPSEEK_API_KEY` | — | — | DeepSeek API Key |
@@ -1936,7 +1936,7 @@ Integration reuses the existing `llm.providers.*` → `MultiProviderConfiguratio
 
 Claude Fable 5.2 uses the existing OpenRouter key and requests `reasoning.effort=max` with `exclude=false` by default, and is not downgraded by the global thinking-off switch; These are repository request settings, not an independent guarantee of current upstream specifications or account access. Context follows the registered window, while the existing output reservation, compaction thresholds, and safety margins still apply. The per-run output budget is determined by the current runtime configuration; the table lists repository limits, not independently verified provider ceilings or the length generated every time.
 
-The `openrouter/` prefix of internal IDs is only used for routing, capabilities, sessions, and retry isolation, and is stripped when sending requests; ZenMux uses the unprefixed IDs `openai/gpt-6.2-astra` and `anthropic/claude-fable-5.2`. If the official raw ID `anthropic/claude-fable-5.2` appears in the OpenRouter model list, it is normalized and deduplicated at startup so registration order never decides the channel. Any other duplicate IDs are explicitly rejected as ambiguous routing.
+The `openrouter/` prefix of internal IDs is only used for routing, capabilities, sessions, and retry isolation, and is stripped when sending requests; ZenMux uses the unprefixed IDs `openai/gpt-6.3-astra` and `anthropic/claude-fable-5.2`. If the official raw ID `anthropic/claude-fable-5.2` appears in the OpenRouter model list, it is normalized and deduplicated at startup so registration order never decides the channel. Any other duplicate IDs are explicitly rejected as ambiguous routing.
 
 Streaming thinking uses the existing display events; `reasoning_details` (including signed/encrypted data) are stored in order and only replayed to subsequent requests of the same Provider and model—never reused across channels or models. The registry's pricing values are estimates; consult the provider for current billing, account limits, and context-dependent prices.
 

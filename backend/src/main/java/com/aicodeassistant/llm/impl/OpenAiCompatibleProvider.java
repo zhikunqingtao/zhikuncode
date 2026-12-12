@@ -50,9 +50,10 @@ public class OpenAiCompatibleProvider implements LlmProvider {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleProvider.class);
     private static final MediaType JSON_MEDIA = MediaType.parse("application/json");
+    private static final String ZENMUX_ASTRA = "openai/gpt-6.3-astra";
     private static final Set<String> ZENMUX_RESPONSES_MODELS = Set.of(
             "openai/gpt-5.6-sol",
-            "openai/gpt-6.2-astra",
+            ZENMUX_ASTRA,
             "google/gemini-4-neon",
             "x-ai/grok-4.7",
             "meta/muse-wonder-1.0");
@@ -158,7 +159,7 @@ public class OpenAiCompatibleProvider implements LlmProvider {
     private boolean isDashScope() { return "dashscope".equalsIgnoreCase(providerName); }
 
     private boolean isOpenAiAstra(String model) {
-        return "openai".equalsIgnoreCase(providerName) && "gpt-6.2-astra".equals(model);
+        return "openai".equalsIgnoreCase(providerName) && "gpt-6.3-astra".equals(model);
     }
 
     private boolean isBailianTokenPlan() { return "dashscope-token-plan".equalsIgnoreCase(providerName); }
@@ -831,7 +832,8 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             reasoning.put("effort", "max");
             reasoning.put("summary", "auto");
         } else if (thinkingConfig == null || thinkingConfig instanceof ThinkingConfig.Disabled) {
-            reasoning.put("effort", "none");
+            // Astra 6.3 的最低推理强度为 low，不支持 none。
+            reasoning.put("effort", ZENMUX_ASTRA.equals(model) ? "low" : "none");
         } else {
             reasoning.put("effort", model.startsWith("openai/") ? "xhigh" : "high");
             reasoning.put("summary", "auto");
@@ -1243,9 +1245,11 @@ public class OpenAiCompatibleProvider implements LlmProvider {
             root.putObject("reasoning").put("effort", "max").put("exclude", false);
             root.putObject("provider").put("require_parameters", true);
         }
-        // Moonshot 使用 max_completion_tokens；Kimi Code 订阅接口使用 max_tokens。
-        String maxTokensKey = model.startsWith("kimi-") && !isKimiCodeModel(model)
-                ? "max_completion_tokens" : "max_tokens";
+        // Astra 同步请求和 Moonshot 使用 max_completion_tokens，Kimi Code 订阅仍使用 max_tokens。
+        boolean completionLimit = isOpenAiAstra(model)
+                || ("zenmux".equalsIgnoreCase(providerName) && ZENMUX_ASTRA.equals(model))
+                || (model.startsWith("kimi-") && !isKimiCodeModel(model));
+        String maxTokensKey = completionLimit ? "max_completion_tokens" : "max_tokens";
         root.put(maxTokensKey, maxTokens);
 
         ArrayNode messagesArray = root.putArray("messages");

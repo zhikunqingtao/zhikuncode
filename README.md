@@ -691,7 +691,7 @@ LLM_PROVIDER_MINIMAX_API_KEY=your-minimax-api-key-here
 # LLM_PROVIDER_MINIMAX_TOKEN_PLAN_API_KEY=your-minimax-token-plan-api-key
 # LLM_PROVIDER_MINIMAX_TOKEN_PLAN_MODELS=minimax-plan/MiniMax-M4
 
-# ZenMux（默认目录：Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / GPT-6.2 Astra / Gemini 4 Neon / Grok 4.7 / Muse Wonder 1.0）
+# ZenMux（默认目录：Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / GPT-6.3 Astra / Gemini 4 Neon / Grok 4.7 / Muse Wonder 1.0）
 # 支持逗号分隔多 Key：订阅 Key（sk-ss-v1- 前缀）放前优先、按量 Key（sk-ai-v1- 前缀）兜底；
 # 402 quote_exceeded / 404 model_not_available 时自动冷却 15 分钟切换到下一把 Key。
 LLM_PROVIDER_ZENMUX_API_KEY=your-zenmux-api-key-here
@@ -716,7 +716,7 @@ LLM_PROVIDER_ZENMUX_API_KEY=your-zenmux-api-key-here
 | **Zhipu（智谱 GLM）** | `https://open.bigmodel.cn/api/paas/v4` | glm-5.4 | 国内直连 |
 | **MiniMax** | `https://api.minimax.chat/v1` | MiniMax-M4 | 百万上下文；按量计费 |
 | **MiniMax M Plan 订阅** | `https://api.minimax.cn/v1` | minimax-plan/MiniMax-M4 | 独立订阅 Key，与按量渠道分开路由；界面估算为 0 |
-| **ZenMux（多模型中转）** | `https://zenmux.ai/api/v1` | anthropic/claude-fable-5.2 / anthropic/claude-opus-5.5 / anthropic/claude-sonnet-5.5 / anthropic/claude-haiku-5.5 / openai/gpt-6.2-astra / google/gemini-4-neon / x-ai/grok-4.7 / meta/muse-wonder-1.0 | OpenAI/Google/xAI/Meta 模型使用 Responses 推理与工具续轮；支持图片 |
+| **ZenMux（多模型中转）** | `https://zenmux.ai/api/v1` | anthropic/claude-fable-5.2 / anthropic/claude-opus-5.5 / anthropic/claude-sonnet-5.5 / anthropic/claude-haiku-5.5 / openai/gpt-6.3-astra / google/gemini-4-neon / x-ai/grok-4.7 / meta/muse-wonder-1.0 | OpenAI/Google/xAI/Meta 模型使用 Responses 推理与工具续轮；支持图片 |
 | **OpenAI** | `https://api.openai.com/v1` | gpt-5.6-sol / gpt-5.4-mini | 需要外网访问 |
 | **本地 Ollama** | `http://localhost:11434/v1` | 支持所有 Ollama 模型（ollama/*） | 完全离线 |
 
@@ -1889,7 +1889,7 @@ ZhikunCode 提供多种可视化能力，展示 AI 编程过程中的数据和�
 | 变量 | 必填 | 默认值 | 说明 |
 |------|:---:|--------|------|
 | `LLM_PROVIDER_OPENAI_API_KEY` | — | 空 | OpenAI 官方直连 API Key；留空不注册此 Provider |
-| `LLM_PROVIDER_OPENAI_MODELS` | — | gpt-6.2-astra | 官方直连模型列表（逗号分隔）；与 ZenMux 的 `openai/gpt-6.2-astra` 分开路由 |
+| `LLM_PROVIDER_OPENAI_MODELS` | — | gpt-6.3-astra | 官方直连模型列表（逗号分隔）；与 ZenMux 的 `openai/gpt-6.3-astra` 分开路由 |
 | `LLM_PROVIDER_DASHSCOPE_API_KEY` | — | — | 千问/DashScope API Key |
 | `LLM_PROVIDER_DASHSCOPE_TOKEN_PLAN_API_KEY` | — | — | 阿里云百炼 Token Plan 专属 API Key |
 | `LLM_PROVIDER_DEEPSEEK_API_KEY` | — | — | DeepSeek API Key |
@@ -1935,7 +1935,7 @@ DeepSeek 仅接入 Search，`include_content` 默认关闭。收到 HTTP 408、4
 
 Claude Fable 5.2 使用已有 OpenRouter Key，默认请求 `reasoning.effort=max`、`exclude=false`，不受通用 thinking 关闭开关降档；这是仓库注册与请求配置，账号可用性和上游规格需向服务商核实。上下文按注册表窗口配置，仍保留现有输出预留、压缩阈值和安全余量。单次输出预算由现有运行配置决定，上表是仓库登记上限，并非对服务商规格的独立保证，也非每次都生成该长度。
 
-内部 ID 的 `openrouter/` 前缀只用于路由、能力、会话与重试隔离，发送请求时去掉；现有 ZenMux 的 `openai/gpt-6.2-astra`、`anthropic/claude-fable-5.2` 路由保持不变。OpenRouter 的模型列表若填写官方原始 ID `anthropic/claude-fable-5.2`，启动时也会自动规范化并去重，避免注册顺序决定渠道。其他重复 ID 明确拒绝歧义路由。
+内部 ID 的 `openrouter/` 前缀只用于路由、能力、会话与重试隔离，发送请求时去掉；现有 ZenMux 的 `openai/gpt-6.3-astra`、`anthropic/claude-fable-5.2` 路由保持不变。OpenRouter 的模型列表若填写官方原始 ID `anthropic/claude-fable-5.2`，启动时也会自动规范化并去重，避免注册顺序决定渠道。其他重复 ID 明确拒绝歧义路由。
 
 流式 thinking 使用现有展示事件；`reasoning_details`（含签名/加密数据）按原序保存，并仅对同 Provider、同模型的后续请求回传，切换渠道或模型不复用。费用展示采用仓库登记的参考价格，实际计费以账号和服务商账单为准。
 
