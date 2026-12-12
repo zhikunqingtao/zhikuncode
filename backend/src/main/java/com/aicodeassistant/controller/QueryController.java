@@ -538,13 +538,15 @@ public class QueryController {
     /**
      * 结果收集处理器 — 收集工具调用信息。
      */
-    private static class ResultCollectingHandler implements QueryMessageHandler {
+    static final class ResultCollectingHandler implements QueryMessageHandler {
         private final List<ToolCallSummary> toolCalls = new ArrayList<>();
+        private final Map<String, Integer> pendingById = new HashMap<>();
 
         @Override public void onTextDelta(String text) {}
 
         @Override
         public void onToolUseStart(String toolUseId, String toolName) {
+            pendingById.put(toolUseId, toolCalls.size());
             toolCalls.add(new ToolCallSummary(toolName, null, null, false));
         }
 
@@ -553,13 +555,12 @@ public class QueryController {
 
         @Override
         public void onToolResult(String toolUseId, ContentBlock.ToolResultBlock result) {
-            // 更新最后一个工具调用的结果
-            if (!toolCalls.isEmpty()) {
-                ToolCallSummary last = toolCalls.getLast();
-                toolCalls.set(toolCalls.size() - 1,
-                        new ToolCallSummary(last.tool(), last.input(),
-                                result.content(), result.isError()));
-            }
+            // 并行工具可能乱序完成，返回列表仍按启动顺序排列。
+            Integer index = pendingById.remove(toolUseId);
+            if (index == null) return;
+            ToolCallSummary call = toolCalls.get(index);
+            toolCalls.set(index, new ToolCallSummary(call.tool(), call.input(),
+                    result.content(), result.isError()));
         }
 
         @Override
