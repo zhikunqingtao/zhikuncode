@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSessionStatusLabel, Header } from '@/components/layout/Header';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
@@ -8,6 +8,8 @@ import { useSessionStore } from '@/store/sessionStore';
 import { useWorkbenchViewStore } from '@/store/workbenchViewStore';
 import { useBridgeStore } from '@/store/bridgeStore';
 import { useDialogStore } from '@/store/dialogStore';
+import { useAppUiStore } from '@/store/appUiStore';
+import { useMessageStore } from '@/store/messageStore';
 
 describe('Header', () => {
     beforeEach(() => {
@@ -20,6 +22,10 @@ describe('Header', () => {
     });
 
     afterEach(() => {
+        act(() => {
+            useAppUiStore.getState().setMobileNavTab(null);
+            useMessageStore.getState().clearMessages();
+        });
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
         document.documentElement.classList.remove('light', 'dark', 'glass', 'system');
@@ -64,6 +70,24 @@ describe('Header', () => {
 
         // idle 时移动端无状态胶囊，role=status 唯一命中桌面右簇的会话状态
         expect(screen.getByRole('status')).toHaveTextContent('就绪');
+    });
+
+    it('shows one usage summary in the chat header and hides it in mobile navigation', () => {
+        useModelStore.setState({ loaded: true, loading: false, models: [], defaultModel: null });
+        useSessionStore.setState({ sessionId: 's', status: 'idle' });
+        render(<Header showMenuButton />);
+        expect(screen.queryByRole('group', { name: '模型用量' })).toBeNull();
+        act(() => useMessageStore.getState().addMessage({
+            type: 'user', uuid: 'q', timestamp: 1, content: [{ type: 'text', text: '问题' }],
+        }));
+        const header = screen.getByRole('banner');
+        expect(header).toContainElement(screen.getByRole('group', { name: '模型用量' }));
+        expect(header).not.toHaveTextContent('$');
+        expect(screen.queryByTitle('输入 Tokens')).toBeNull();
+        act(() => useAppUiStore.getState().setMobileNavTab('sessions'));
+        expect(screen.queryByRole('group', { name: '模型用量' })).toBeNull();
+        act(() => useAppUiStore.getState().setMobileNavTab(null));
+        expect(header).toContainElement(screen.getByRole('group', { name: '模型用量' }));
     });
 
     it('opens Skill management from the desktop and tablet header', () => {

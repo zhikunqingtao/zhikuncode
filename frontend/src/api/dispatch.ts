@@ -6,7 +6,7 @@
  * 跨 Store 消息通过私有 handle* 方法协调。
  */
 
-import type { TaskBoundaryPayload, AssistantSegmentCompletePayload } from '@/types';
+import type { TaskBoundaryPayload, AssistantSegmentCompletePayload, CostUpdatePayload } from '@/types';
 import { isPermissionMode } from '@/types';
 import type { Message, MessageCompletePayload, ServerMessage, PermissionRequest, TokenWarningPayload, ToolPermissionDeniedPayload } from '@/types';
 import type { ActivityData } from '@/types/apos';
@@ -484,8 +484,12 @@ const handlers: Record<string, (data: any) => void> = {
         console.log('[APOS] tool_permission_denied: cleared changedFiles for', d.toolUseId, d.toolName);
     },
 
-    // === costStore (1 种) ===
-    'cost_update':        (d) => useCostStore.getState().updateCost(d),
+    // === costStore + messageStore ===
+    'cost_update':        (d: CostUpdatePayload) => {
+        useCostStore.getState().updateCost(d);
+        const speed = d.runOutputTps;
+        useMessageStore.setState({ runOutputTps: speed != null && Number.isFinite(speed) && speed > 0 ? speed : null });
+    },
 
     // === taskStore (4 种) ===
     'task_update':        (d) => useTaskStore.getState().updateTask(d.taskId, d),
@@ -591,14 +595,17 @@ const handlers: Record<string, (data: any) => void> = {
             });
         }
     },
-    'token_warning':      (d: { currentTokens: number; maxTokens: number; usagePercent: number; warningLevel: string }) => {
+    'token_warning':      (d: TokenWarningPayload) => {
+        if (!Number.isFinite(d.currentTokens) || d.currentTokens < 0 || !Number.isFinite(d.maxTokens)
+                || d.maxTokens <= 0 || !Number.isFinite(d.usagePercent)) return;
+        useMessageStore.getState().setTokenWarning(d);
+        if (d.warningLevel === 'normal') return;
         useNotificationStore.getState().addNotification({
             key: 'token-warning',
             level: d.warningLevel === 'critical' ? 'error' : 'warning',
             message: `Token \u4f7f\u7528\u7387 ${d.usagePercent}% (${d.currentTokens}/${d.maxTokens})`,
             timeout: 5000,
         });
-        useMessageStore.getState().setTokenWarning(d as TokenWarningPayload);
     },
     'interrupt_ack':      (d: { reason: string }) => {
         useSessionStore.getState().setStatus('idle');
@@ -614,6 +621,7 @@ const handlers: Record<string, (data: any) => void> = {
     },
     // === 新增: 模型/权限模式切换确认 (2 种) ===
     'model_changed':            (d: { model: string }) => {
+        useMessageStore.getState().clearTokenWarning();
         useSessionStore.getState().setModel(d.model);
     },
     // === 智能模型路由通知（图片自动路由到视觉模型）===
@@ -1012,6 +1020,7 @@ function handleCompactComplete(data: {
     summary?: string; tokensSaved?: number;  // 旧格式: 自动压缩
     displayText?: string; compactionData?: Record<string, unknown>;  // 新格式: /compact 手动压缩
 }): void {
+    useMessageStore.getState().clearTokenWarning();
     // 自动压缩属于 QueryEngine 运行的一部分；独立 /compact 完成才回到 idle。
     useSessionStore.getState().setStatus(data.compactionData ? 'idle' : 'streaming');
     if (data.compactionData) {

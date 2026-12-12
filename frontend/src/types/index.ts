@@ -59,7 +59,7 @@ export interface CompactStartPayload { type: 'compact_start'; sessionId: string 
 export interface CompactCompletePayload { type: 'compact_complete'; sessionId: string; removedCount: number; summary: string }
 export interface RateLimitPayload { type: 'rate_limit'; retryAfterMs: number; limitType: string }
 export interface PermissionRequestPayload { type: 'permission_request'; interactionId?: string; toolUseId: string; toolName: string; input: Record<string, unknown>; riskLevel: 'low' | 'medium' | 'high'; reason: string; source?: 'subagent' | string; childSessionId?: string; decisionDeadlineAt?: number; scopeOptions?: PermissionRememberScope[] }
-export interface CostUpdatePayload { type: 'cost_update'; sessionCost: number; totalCost: number; usage: Usage }
+export interface CostUpdatePayload { type: 'cost_update'; sessionCost: number; totalCost: number; usage: Usage; runOutputTps?: number }
 export interface TaskUpdatePayload { type: 'task_update'; taskId: string; status: string; progress?: unknown; result?: unknown }
 export interface AgentSpawnPayload { type: 'agent_spawn'; taskId: string; agentName: string; agentType: string }
 export interface AgentUpdatePayload { type: 'agent_update'; taskId: string; progress: unknown }

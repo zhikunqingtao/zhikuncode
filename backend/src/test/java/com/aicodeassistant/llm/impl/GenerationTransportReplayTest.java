@@ -6,9 +6,11 @@ import com.aicodeassistant.llm.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import okhttp3.OkHttpClient;
 import okhttp3.Response;
+import okhttp3.ResponseBody;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.SocketPolicy;
+import okio.Buffer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
@@ -231,6 +233,25 @@ class GenerationTransportReplayTest {
     }
 
     @Test
+    void bufferedFramesShareOneReadBatchUntilMoreBytesArrive() throws Exception {
+        var transport = new StreamTransportAttempt("buffered");
+        var capture = new Capture();
+        var callback = transport.callback(capture);
+        var input = new Buffer().writeUtf8("one\ntwo\n");
+        try (var source = transport.source(ResponseBody.create(input, null, -1L))) {
+            callback.onEvent(new LlmStreamEvent.ThinkingDelta(source.readUtf8LineStrict()));
+            callback.onEvent(new LlmStreamEvent.TextDelta(source.readUtf8LineStrict()));
+            input.writeUtf8("three\n");
+            callback.onEvent(new LlmStreamEvent.TextDelta(source.readUtf8LineStrict()));
+        }
+        assertThat(capture.events).containsExactly(new LlmStreamEvent.ThinkingDelta("one"),
+                new LlmStreamEvent.TextDelta("two"), new LlmStreamEvent.TextDelta("three"));
+        assertThat(capture.batches).hasSize(3);
+        assertThat(capture.batches.get(0)).isPositive().isEqualTo(capture.batches.get(1));
+        assertThat(capture.batches.get(2)).isNotEqualTo(capture.batches.get(1));
+    }
+
+    @Test
     void onlyConnectExceptionBeforeSendingIsRetryable() {
         StreamTransportAttempt before = new StreamTransportAttempt("before");
         LlmApiException connect = before.transportFailure(new ConnectException("private message"));
@@ -291,9 +312,14 @@ class GenerationTransportReplayTest {
 
     private static final class Capture implements StreamChatCallback {
         final List<LlmStreamEvent> events = new ArrayList<>();
+        final List<Long> batches = new ArrayList<>();
         Throwable failure;
         int completions;
         @Override public void onEvent(LlmStreamEvent event) { events.add(event); }
+        @Override public void onEvent(LlmStreamEvent event, long readBatch) {
+            batches.add(readBatch);
+            onEvent(event);
+        }
         @Override public void onComplete() { completions++; }
         @Override public void onError(Throwable error) { failure = error; }
     }

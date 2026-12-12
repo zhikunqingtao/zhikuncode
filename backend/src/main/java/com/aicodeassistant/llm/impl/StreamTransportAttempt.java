@@ -141,7 +141,8 @@ final class StreamTransportAttempt extends EventListener {
                         || event instanceof LlmStreamEvent.ProviderProgress || event instanceof LlmStreamEvent.ProviderResponseState) {
                     progress = true;
                 }
-                delegate.onEvent(event);
+                // 一次读取可包含多个 SSE 帧，解析回调次数不代表网络到达次数。
+                delegate.onEvent(event, bytes);
             }
             @Override public void onComplete() {
                 if (terminal) return;

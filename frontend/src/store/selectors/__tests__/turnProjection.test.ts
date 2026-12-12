@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     buildTurns,
     isInstructionalUserMessage,
+    recordedTokens,
     findTurnIndexByMessageId,
 } from '../turnProjection';
 import type { Message } from '@/types';
@@ -49,6 +50,15 @@ function groupedToolUseMsg(uuid: string, timestamp: number): Message {
         toolCalls: [{ toolUseId: 'tu-1', toolName: 'Bash', status: 'completed' }],
     } as Message;
 }
+
+it('按用户指令累计用量，工具回传、追加指令和未报告的步骤不重置本轮', () => {
+    const messages = [
+        userText('q1', 1), assistantMsg('a1', 2), userImage('q2', 3), assistantMsg('a2', 4),
+        userToolResultCarrier('tool', 5), assistantMsg('a3', 6), userText('steering', 7),
+        { ...assistantMsg('a4', 8), usage: { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } },
+    ];
+    expect(recordedTokens(messages, new Set(['steering']))).toEqual({ turn: 4, session: 6 });
+});
 
 describe('isInstructionalUserMessage', () => {
     it('非 user 消息返回 false', () => {

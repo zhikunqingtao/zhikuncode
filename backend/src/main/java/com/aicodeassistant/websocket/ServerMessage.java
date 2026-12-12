@@ -95,7 +95,11 @@ public final class ServerMessage {
     // ==================== #15: costStore ====================
 
     /** #15 cost_update — 费用/Token 更新 */
-    public record CostUpdate(double sessionCost, double totalCost, Usage usage) {}
+    public record CostUpdate(double sessionCost, double totalCost, Usage usage, Double runOutputTps) {
+        public CostUpdate(double sessionCost, double totalCost, Usage usage) {
+            this(sessionCost, totalCost, usage, null);
+        }
+    }
 
     // ==================== #16: sessionStore ====================
 

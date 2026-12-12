@@ -2,6 +2,7 @@ package com.aicodeassistant.websocket;
 
 import com.aicodeassistant.engine.QueryMessageHandler;
 import com.aicodeassistant.model.*;
+import com.aicodeassistant.service.CostTrackerService;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,8 @@ class AssistantSegmentContractTest {
         Map<?, ?> wireMessage = (Map<?, ?>) segmentFrame.get("message");
         assertThat(wireMessage.get("uuid")).isEqualTo("assistant");
         assertThat(wireMessage.get("timestamp")).isEqualTo(123L);
+        assertThat(wireMessage.get("usage")).isEqualTo(Map.of("inputTokens", 1, "outputTokens", 2,
+                "cacheReadInputTokens", 0, "cacheCreationInputTokens", 0));
         Map<?, ?> tool = (Map<?, ?>) ((List<?>) wireMessage.get("content")).getFirst();
         assertThat(tool.get("toolUseId")).isEqualTo("tool");
         assertThat(tool.get("toolName")).isEqualTo("Read");
@@ -56,6 +59,41 @@ class AssistantSegmentContractTest {
         assertThat(boundaryFrame.get("ts")).isInstanceOf(Long.class);
         verify(sessions, times(2)).getPrincipalsForSession("session", true);
     }
+
+    @Test void contextAndTimeWeightedSpeedKeepResponseAndRunUsageSeparate() {
+        when(sessions.getPrincipalsForSession("session", false)).thenReturn(Set.of("principal"));
+        var costs = mock(CostTrackerService.class);
+        when(costs.getSessionCost("session")).thenReturn(CostTrackerService.CostSummary.ZERO);
+        when(costs.getGlobalCost()).thenReturn(CostTrackerService.CostSummary.ZERO);
+        ReflectionTestUtils.setField(controller, "costTrackerService", costs);
+
+        handler.onContextUsage(125, 1000);
+        handler.onUsage(new Usage(10, 50, 0, 0), 0);
+        handler.onUsage(new Usage(20, 30, 0, 0), 1_000_000_000L);
+        handler.onUsage(new Usage(30, 10, 0, 0), 3_000_000_000L);
+        handler.onUsage(new Usage(10, 300, 0, 0), 0);
+        controller.sendMessageComplete("session", new Usage(70, 390, 0, 0), "end_turn");
+
+        var payloads = ArgumentCaptor.forClass(Object.class);
+        verify(messaging, times(6)).convertAndSendToUser(eq("principal"), eq("/queue/messages"), payloads.capture());
+        var frames = payloads.getAllValues().stream().map(value -> (Map<?, ?>) value).toList();
+        var context = frames.getFirst();
+        assertThat(context.get("type")).isEqualTo("token_warning");
+        assertThat(context.get("currentTokens")).isEqualTo(125);
+        assertThat(context.get("maxTokens")).isEqualTo(1000);
+        assertThat(context.get("usagePercent")).isEqualTo(12.5);
+        assertThat(context.get("warningLevel")).isEqualTo("normal");
+        assertThat(frames.get(1).containsKey("runOutputTps")).isFalse();
+        assertThat(frames.get(2).get("runOutputTps")).isEqualTo(30.0);
+        assertThat(frames.get(3).get("type")).isEqualTo("cost_update");
+        assertThat(frames.get(3).get("runOutputTps")).isEqualTo(10.0);
+        assertThat(((Map<?, ?>) frames.get(3).get("usage")).get("outputTokens")).isEqualTo(10);
+        assertThat(frames.get(4).get("runOutputTps")).isEqualTo(10.0);
+        assertThat(((Map<?, ?>) frames.get(4).get("usage")).get("outputTokens")).isEqualTo(300);
+        assertThat(frames.getLast().get("type")).isEqualTo("message_complete");
+        assertThat(((Map<?, ?>) frames.getLast().get("usage")).get("outputTokens")).isEqualTo(390);
+    }
+
     @Test void segmentPushFailureDoesNotAbortRun() {
         doThrow(new IllegalStateException("offline")).when(messaging).convertAndSendToUser(anyString(), anyString(), any(Object.class));
         handler.onAssistantMessage(new Message.AssistantMessage("assistant", Instant.now(), List.of(), "end_turn", new Usage(0, 0, 0, 0)));

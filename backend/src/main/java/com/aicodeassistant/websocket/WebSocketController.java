@@ -525,14 +525,23 @@ public class WebSocketController implements PermissionNotifier {
     /** #15 费用/Token 更新 */
     public void sendCostUpdate(String sessionId, double sessionCost,
                                 double totalCost, Usage usage) {
+        sendCostUpdate(sessionId, sessionCost, totalCost, usage, 0);
+    }
+
+    private void sendCostUpdate(String sessionId, double sessionCost,
+                                double totalCost, Usage usage, double runOutputTps) {
         Map<String, Object> usageMap = Map.of(
                 "inputTokens", usage.inputTokens(),
                 "outputTokens", usage.outputTokens(),
                 "cacheReadInputTokens", usage.cacheReadInputTokens(),
                 "cacheCreationInputTokens", usage.cacheCreationInputTokens()
         );
-        push(sessionId, "cost_update",
-                Map.of("sessionCost", sessionCost, "totalCost", totalCost, "usage", usageMap));
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("sessionCost", sessionCost);
+        fields.put("totalCost", totalCost);
+        fields.put("usage", usageMap);
+        if (runOutputTps > 0) fields.put("runOutputTps", runOutputTps);
+        push(sessionId, "cost_update", fields);
     }
 
     // ───── #16: sessionStore ─────
@@ -1126,6 +1135,8 @@ public class WebSocketController implements PermissionNotifier {
      */
     private class WsMessageHandler implements QueryMessageHandler {
         private final String sessionId;
+        private long timedOutputTokens;
+        private long timedGenerationNanos;
 
         WsMessageHandler(String sessionId) {
             this.sessionId = sessionId;
@@ -1225,12 +1236,29 @@ public class WebSocketController implements PermissionNotifier {
         }
 
         @Override
+        public void onContextUsage(int currentTokens, int maxTokens) {
+            if (maxTokens <= 0) return;
+            try {
+                pushTokenWarning(sessionId, "normal", currentTokens, maxTokens, 100.0 * currentTokens / maxTokens);
+            } catch (RuntimeException failure) {
+                log.warn("Context usage push failed: sessionId={}", sessionId, failure);
+            }
+        }
+
+        @Override
         public void onUsage(Usage usage) {
-            var sessionCostSummary = costTrackerService.getSessionCost(sessionId);
-            var globalCostSummary = costTrackerService.getGlobalCost();
-            double sessionCost = sessionCostSummary.totalCost();
-            double globalCost = globalCostSummary.totalCost();
-            sendCostUpdate(sessionId, sessionCost, globalCost, usage);
+            onUsage(usage, 0);
+        }
+
+        @Override
+        public void onUsage(Usage usage, long generationNanos) {
+            if (generationNanos > 0 && usage.outputTokens() > 0) {
+                timedOutputTokens += usage.outputTokens();
+                timedGenerationNanos += generationNanos;
+            }
+            double runOutputTps = timedGenerationNanos == 0 ? 0 : timedOutputTokens * 1e9 / timedGenerationNanos;
+            sendCostUpdate(sessionId, costTrackerService.getSessionCost(sessionId).totalCost(),
+                    costTrackerService.getGlobalCost().totalCost(), usage, runOutputTps);
         }
 
         @Override

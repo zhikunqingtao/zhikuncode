@@ -21,7 +21,7 @@ import type { ServerMessage } from '@/types';
  */
 const VALID_MESSAGE_TYPES: ReadonlySet<string> = new Set([
     'stream_delta', 'thinking_delta', 'tool_use_start', 'tool_use_input', 'tool_use_progress', 'tool_result',
-    'error', 'compact_complete', 'message_complete', 'compact_start', 'rate_limit',
+    'error', 'compact_complete', 'assistant_segment_complete', 'message_complete', 'compact_start', 'rate_limit',
     'permission_request', 'tool_permission_denied', 'cost_update', 'task_update', 'agent_spawn', 'agent_update',
     'agent_complete', 'elicitation', 'prompt_suggestion', 'speculation_result',
     'system_message', 'bridge_status', 'notification', 'teammate_message', 'mcp_tool_update',

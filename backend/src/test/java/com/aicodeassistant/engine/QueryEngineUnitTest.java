@@ -460,11 +460,13 @@ class QueryEngineUnitTest {
             when(hookService.executeStopHooks(anyList(), anyString()))
                     .thenReturn(HookRegistry.StopHookResult.ok());
 
-            QueryEngine.QueryResult result = queryEngine.execute(
-                    buildConfig(), buildState("question"), handler);
+            QueryLoopState state = buildState("question");
+            QueryEngine.QueryResult result = queryEngine.execute(buildConfig(), state, handler);
 
             assertThat(result.isSuccess()).isTrue();
             assertThat(callCount.get()).isEqualTo(2);
+            assertThat(state.getMessages()).anyMatch(message -> message instanceof Message.UserMessage user
+                    && Map.of("internalContinuation", true).equals(user.meta()));
             assertThat(handler.textDeltas).contains("Recovered answer");
         }
 
@@ -1930,6 +1932,79 @@ class QueryEngineUnitTest {
             return QueryConfig.withDefaults("mock-model", "You are a helpful assistant.",
                     List.of(bashTool), List.of(), 8192, 200000,
                     new ThinkingConfig.Disabled(), 10, "test");
+        }
+
+        @Test
+        void contextEstimateUsesFinalPayloadAndEffectiveWindowWithoutOutputOrSafetyReserves() {
+            var config = QueryConfig.withDefaults("mock-model", "12345678", List.of(bashTool),
+                    List.of(Map.of("name", "Bash")), 8192, 200000, new ThinkingConfig.Disabled(), 10, "test");
+            when(modelTierService.resolveModel(anyString(), anyList())).thenReturn("fallback");
+            when(modelRegistry.getContextWindowForModel("fallback")).thenReturn(100000);
+            when(modelRegistry.getTokenCharRatio("fallback")).thenReturn(2.0);
+            // 系统提示 4、工具定义 8，预算仍扣除输出上限和 5% 余量。
+            int available = 100000 - 8192 - 5000 - 12;
+            when(tokenBudgetGuard.enforcePhase2(anyList(), eq(available), anyMap(), anySet(), eq(2.0)))
+                    .thenAnswer(inv -> new TokenBudgetGuard.FinalBudgetResult(
+                            inv.getArgument(0), Set.of(), Set.of(), 123, available, true, ""));
+            handler = spy(new TestHandler());
+            script((call, callback) -> {
+                verify(handler).onContextUsage(135, 100000);
+                finish(callback, "end_turn", new LlmStreamEvent.TextDelta("done"));
+            });
+            assertThat(queryEngine.execute(config, buildState("question"), handler).isSuccess()).isTrue();
+            verify(handler).onUsage(any(), eq(0L));
+        }
+
+        @Test
+        void bufferedOutputKeepsEveryDeltaAndUsageWithoutTimingTheBatch() {
+            handler = spy(new TestHandler());
+            var usage = new Usage(10, 300, 0, 0);
+            script((call, callback) -> {
+                callback.onEvent(new LlmStreamEvent.ThinkingDelta("think"), 120);
+                callback.onEvent(new LlmStreamEvent.TextDelta("one"), 120);
+                callback.onEvent(new LlmStreamEvent.TextDelta("two"), 120);
+                callback.onEvent(new LlmStreamEvent.MessageDelta(usage, "end_turn"), 240);
+                callback.onComplete();
+            });
+            assertThat(queryEngine.execute(buildConfig(), buildState("question"), handler).isSuccess()).isTrue();
+            verify(handler).onThinkingDelta("think");
+            assertThat(handler.textDeltas).containsExactly("one", "two");
+            verify(handler).onUsage(usage, 0L);
+        }
+
+        @Test
+        void timesOnlyStreamedOutputIncludingThoughtsAndToolArguments() {
+            completedToolTurn();
+            handler = spy(new TestHandler());
+            script((call, callback) -> {
+                if (call == 1) finish(callback, "tool_use",
+                        new LlmStreamEvent.ToolUseStart("tool-1", "Bash"),
+                        new LlmStreamEvent.ToolInputDelta("tool-1", "{"),
+                        new LlmStreamEvent.ToolInputDelta("tool-1", "}"));
+                else {
+                    callback.onEvent(new LlmStreamEvent.ThinkingDelta("think"), 120);
+                    callback.onEvent(new LlmStreamEvent.TextDelta("done"), 240);
+                    finish(callback, "end_turn");
+                }
+            });
+            assertThat(queryEngine.execute(buildConfig(), buildState("question"), handler).isSuccess()).isTrue();
+            verify(handler, times(2)).onUsage(eq(new Usage(10, 5, 0, 0)), longThat(nanos -> nanos > 0));
+        }
+
+        @Test
+        void excludesToolArgumentsReplayedAfterCompletedResponseFromSpeed() {
+            completedToolTurn();
+            handler = spy(new TestHandler());
+            script((call, callback) -> {
+                if (call == 1) finish(callback, "tool_use",
+                        new LlmStreamEvent.ThinkingDelta("summary"),
+                        new LlmStreamEvent.ProviderResponseState(List.of()),
+                        new LlmStreamEvent.ToolUseStart("tool-1", "Bash"),
+                        new LlmStreamEvent.ToolInputDelta("tool-1", "{}"));
+                else finish(callback, "end_turn", new LlmStreamEvent.TextDelta("done"));
+            });
+            assertThat(queryEngine.execute(buildConfig(), buildState("question"), handler).isSuccess()).isTrue();
+            verify(handler, times(2)).onUsage(any(), eq(0L));
         }
 
         @Test

@@ -6,14 +6,14 @@ import { GlassMaterial } from '@/components/theme/GlassMaterial';
  * Header — 顶部导航栏组件
  * SPEC: §8.6.1
  *
- * 包含: Logo, SessionTitle, SessionStatus, Metrics(Tokens/Cost), ThemeSwitch, NewSession, Settings
- * （会话状态与用量指标自底部状态栏右簇上移；连接状态由 SessionTitle 副行呈现，不再重复）
+ * 会话标题、模型用量、运行状态与工具入口。
  */
 
 import { useEffect } from 'react';
-import { Menu, Sun, Moon, Sparkles, Rocket, Flower2, Landmark, Candy, Bug, Orbit, Keyboard, ChevronDown, Coins, Loader2, Flag } from 'lucide-react';
+import { Menu, Sun, Moon, Sparkles, Rocket, Flower2, Landmark, Candy, Bug, Orbit, Keyboard, ChevronDown, Loader2, Flag } from 'lucide-react';
 import { useSessionStore } from '@/store/sessionStore';
-import { useCostStore } from '@/store/costStore';
+import { useAppUiStore } from '@/store/appUiStore';
+import { UsageSummary } from '@/components/status/UsageSummary';
 import { useDialogStore } from '@/store/dialogStore';
 import { defaultInkHavocFx, normalizeThemeMode, useConfigStore } from '@/store/configStore';
 import { useModelStore } from '@/store/modelStore';
@@ -27,7 +27,7 @@ import { DriftSyncBadge } from '@/components/theme/DriftSyncBadge';
 
 /** §7.4 头部按钮共性：hover/active/焦点环（ring-accent2-ring） */
 const HEADER_BUTTON_CLASS =
-    'px-2 h-7 items-center justify-center max-md:min-h-11 max-md:min-w-11 rounded-[10px] hover:bg-hover2 hover:text-t1 active:scale-95 active:shadow-pressed transition-interactive duration-fast text-t2 ' +
+    'hidden md:inline-flex lg:px-2 h-7 items-center justify-center max-lg:min-h-11 max-lg:min-w-11 rounded-[10px] hover:bg-hover2 hover:text-t1 active:scale-95 active:shadow-pressed transition-interactive duration-fast text-t2 ' +
     'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent2-ring';
 
 /** 会话状态展示规则（颜色/脉冲/旋转/文案/胶囊语气）已抽取至
@@ -36,11 +36,6 @@ const HEADER_BUTTON_CLASS =
  *  （Header.test、SessionStatusIcon 等）。 */
 export { getSessionStatusMeta, getSessionStatusLabel } from '@/components/status/sessionStatusMeta';
 
-/** 指标间 hairline 竖向分割（同原 StatusBar 右簇 §7.4），装饰性 */
-function MetricDivider({ className = '' }: { className?: string }) {
-    return <span aria-hidden="true" className={`w-px h-3.5 bg-hairline shrink-0 ${className}`} />;
-}
-
 interface HeaderProps {
     onMenuClick?: () => void;
     showMenuButton?: boolean;
@@ -48,7 +43,7 @@ interface HeaderProps {
 
 export function Header({ onMenuClick, showMenuButton = false }: HeaderProps) {
     const { sessionId, model, setModel } = useSessionStore();
-    const { sessionCost, totalCost, usage } = useCostStore();
+    const browsing = useAppUiStore(s => showMenuButton && !!s.mobileNavTab);
     const { bridgeStatus } = useBridgeStore();
     const { openDialog } = useDialogStore();
     const { theme, setTheme } = useConfigStore();
@@ -108,9 +103,9 @@ export function Header({ onMenuClick, showMenuButton = false }: HeaderProps) {
             : 'border-accent2-ring bg-accent2-soft text-accent2-ink';
 
     return (
-        <header className="app-header glass-surface relative h-14 border-b border-hairline bg-surface2 flex items-center px-2 md:px-4 shrink-0">
+        <header className="app-header glass-surface relative flex shrink-0 flex-col items-center border-b border-hairline bg-surface2 px-2 md:h-14 md:flex-row lg:px-4">
             <GlassMaterial interactive />
-            <div className="flex md:hidden min-w-0 w-full items-center gap-3 px-1" aria-label="当前会话信息">
+            <div className="flex h-14 md:hidden min-w-0 w-full items-center gap-3 px-1" aria-label="当前会话信息">
                 <button type="button" onClick={onMenuClick} aria-label="打开会话列表" title="打开会话列表" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[10px] text-t2 hover:bg-hover2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent2-ink"><Menu size={20} /></button>
                 <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium text-t1" title={sessionTitle}>{sessionTitle}</div>
@@ -132,11 +127,11 @@ export function Header({ onMenuClick, showMenuButton = false }: HeaderProps) {
                 </button>
             </div>
             {/* Left: Menu Button (mobile) + Logo */}
-            <div className="hidden md:flex items-center gap-3">
+            <div className="hidden md:flex shrink-0 items-center gap-1 lg:gap-3">
                 {showMenuButton && (
                     <button
                         onClick={onMenuClick}
-                        className={`panel-control ${HEADER_BUTTON_CLASS} min-h-11 min-w-11 lg:hidden`}
+                        className={`panel-control ${HEADER_BUTTON_CLASS} lg:hidden`}
                         aria-label="打开会话列表"
                     >
                         <Menu className="w-5 h-5" />
@@ -156,33 +151,13 @@ export function Header({ onMenuClick, showMenuButton = false }: HeaderProps) {
                 <SessionTitle title={sessionTitle} sessionId={sessionId} connection={bridgeStatus === 'connected' ? '已连接' : ({disconnected: '连接已断开', reconnecting: '连接中', error: '连接异常'}[bridgeStatus])} />
             </div>
 
-            {/* Right: SessionStatus + Metrics + Theme + New Session + MCP + Shortcuts */}
-            <div className="hidden md:flex items-center gap-2">
-                {/* 会话状态 + 用量指标（自底部状态栏右簇上移；指标细节 ≥lg 展示，空间不足时让位） */}
-                <div className="flex items-center gap-2.5 pr-1 text-[13px] font-mono tabular-nums text-t3">
+            {/* 手机上用量独占标题下方一行，平板和桌面紧随会话状态。 */}
+            <div className="contents md:flex shrink-0 items-center gap-0.5 lg:gap-2">
+                <div className="hidden md:flex flex-col items-center gap-0.5 min-[1400px]:flex-row min-[1400px]:gap-2">
                     <SessionStatusCapsule />
-                    {/* 星舰 HUD 事件特效：streaming 时呈现 DRIFT SYNCED 徽章（内部三重门控，其他主题返回 null） */}
                     <DriftSyncBadge />
-                    <MetricDivider className="hidden lg:block" />
-                    <div className="hidden lg:flex items-center gap-2 tabular-nums">
-                        <span title="输入 Tokens">↑ {usage.inputTokens.toLocaleString()}</span>
-                        <span title="输出 Tokens">↓ {usage.outputTokens.toLocaleString()}</span>
-                        {usage.cacheReadInputTokens > 0 && (
-                            <span title="缓存读取" className="text-accent2-ink">
-                                ⚡ {usage.cacheReadInputTokens.toLocaleString()}
-                            </span>
-                        )}
-                    </div>
-                    <MetricDivider className="hidden lg:block" />
-                    <div className="hidden lg:flex items-center gap-1 tabular-nums" title="当前会话成本">
-                        <Coins className="w-3.5 h-3.5 text-t3" />
-                        <span>${sessionCost.toFixed(3)}</span>
-                    </div>
-                    <MetricDivider className="hidden lg:block" />
-                    <span className="hidden lg:block tabular-nums" title={`全局累计: $${totalCost.toFixed(3)}`}>
-                        ∑ ${totalCost.toFixed(3)}
-                    </span>
                 </div>
+                {sessionId && !browsing && <UsageSummary sessionId={sessionId} />}
 
                 {/* 波次3② 闭关令旗（ink 双主题限定）：挂匾收起装饰专注书写 / 摘匾装饰回归；
                     仪式动画由 App 挂载的 InkRetreatCeremony 订阅 retreat 翻转驱动 */}
@@ -190,7 +165,7 @@ export function Header({ onMenuClick, showMenuButton = false }: HeaderProps) {
                     <button
                         type="button"
                         onClick={() => setTheme({ inkHavocFx: { ...inkFx, retreat: !inkFx.retreat } })}
-                        className={`panel-control hidden md:inline-flex ${HEADER_BUTTON_CLASS}${inkFx.retreat ? ' text-accent2-ink' : ''}`}
+                        className={`panel-control ${HEADER_BUTTON_CLASS}${inkFx.retreat ? ' text-accent2-ink' : ''}`}
                         title="闭关 · 收起装饰，专注书写"
                         aria-label="闭关 · 收起装饰，专注书写"
                         aria-pressed={inkFx.retreat}
@@ -202,49 +177,49 @@ export function Header({ onMenuClick, showMenuButton = false }: HeaderProps) {
                 {/* 显示当前主题；点击选择，不再循环切换。 */}
                 <button
                     onClick={() => openDialog('settings')}
-                    className={`panel-control hidden md:inline-flex items-center gap-1.5 border border-hairline bg-surfacev2 shadow-raised hover:shadow-raised-hover ${HEADER_BUTTON_CLASS}`}
+                    className={`panel-control gap-1.5 border border-hairline bg-surfacev2 shadow-raised hover:shadow-raised-hover ${HEADER_BUTTON_CLASS}`}
                     title="外观设置"
                     aria-label="外观设置"
                     aria-haspopup="dialog"
                 >
                     <ThemeIcon className="w-4 h-4" aria-hidden="true" />
-                    <span className="text-sm whitespace-nowrap">{currentTheme.label}</span>
-                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden xl:inline text-sm whitespace-nowrap">{currentTheme.label}</span>
+                    <ChevronDown className="hidden xl:block w-3.5 h-3.5" aria-hidden="true" />
                 </button>
 
                 {/* Settings */}
                 <button
                     onClick={() => openDialog('mcp')}
-                    className={`panel-control inline-flex ${HEADER_BUTTON_CLASS}`}
+                    className={`panel-control ${HEADER_BUTTON_CLASS}`}
                     title="MCP 管理"
                     aria-label="MCP 管理"
                 >
-                    <McpIcon className="h-7 w-auto" />
+                    <McpIcon className="h-6 lg:h-7 w-auto" />
                 </button>
 
                 {/* Memory */}
                 <button
                     onClick={() => openDialog('memory')}
-                    className={`panel-control inline-flex ${HEADER_BUTTON_CLASS}`}
+                    className={`panel-control ${HEADER_BUTTON_CLASS}`}
                     title="记忆"
                     aria-label="记忆"
                 >
-                    <MemoryIcon className="h-7 w-auto" />
+                    <MemoryIcon className="h-6 lg:h-7 w-auto" />
                 </button>
 
                 <button
                     onClick={() => openDialog('skills')}
-                    className={`panel-control inline-flex ${HEADER_BUTTON_CLASS} min-h-11 min-w-11`}
+                    className={`panel-control ${HEADER_BUTTON_CLASS} min-h-11 min-w-11`}
                     title="Skill 管理"
                     aria-label="Skill 管理"
                     aria-haspopup="dialog"
                 >
-                    <SkillIcon className="h-7 w-auto" />
+                    <SkillIcon className="h-6 lg:h-7 w-auto" />
                 </button>
 
                 <button
                     onClick={() => openDialog('keybindings')}
-                    className={`panel-control hidden md:inline-flex ${HEADER_BUTTON_CLASS}`}
+                    className={`panel-control ${HEADER_BUTTON_CLASS}`}
                     title="快捷键帮助"
                     aria-label="快捷键帮助"
                 >

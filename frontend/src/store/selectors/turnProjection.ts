@@ -67,6 +67,23 @@ export function isInstructionalUserMessage(
     return msg.content.some(block => block.type === 'text' || block.type === 'image');
 }
 
+/** 仅统计助手消息已报告的用量。整轮回执和缓存明细不再重复相加。 */
+export function recordedTokens(messages: readonly Message[], steeringIds?: ReadonlySet<string>) {
+    let turn = 0;
+    let session = 0;
+    for (const message of messages) {
+        if (message.type === 'user' && !message.meta?.internalContinuation
+                && isInstructionalUserMessage(message, steeringIds)) turn = 0;
+        if (message.type !== 'assistant' || !message.usage) continue;
+        const { inputTokens, outputTokens } = message.usage;
+        const tokens = inputTokens + outputTokens;
+        if (!Number.isFinite(tokens) || tokens <= 0) continue;
+        turn += tokens;
+        session += tokens;
+    }
+    return { turn, session };
+}
+
 /**
  * 构建轮次投影。空数组输入返回 []。
  *

@@ -10,6 +10,7 @@ import { subscribeWithSelector } from 'zustand/middleware';
 import type { ContentBlock, Message, ToolResult, ToolCallState, Usage, TokenWarningPayload } from '@/types';
 import { streamingStore, flushStreamingBuffer } from '@/hooks/useStreamingText';
 import { generateUUID } from '@/utils/uuid';
+import { isInstructionalUserMessage } from './selectors/turnProjection';
 
 export interface TokenBudgetState {
     pct: number;
@@ -115,6 +116,7 @@ export interface MessageStoreState {
     activeToolCalls: Map<string, ToolCallState>;
     tokenBudgetState: TokenBudgetState | null;
     tokenWarning: TokenWarningPayload | null;
+    runOutputTps: number | null;
     /**
      * steering（运行中追加指令）消息 uuid 登记，按 sessionId 键控天然隔离。
      * 供轮次投影（store/selectors/turnProjection）在 reconcile 换 uuid 后仍能识别
@@ -160,12 +162,19 @@ export const useMessageStore = create<MessageStoreState>()(
         activeToolCalls: new Map(),
         tokenBudgetState: null,
         tokenWarning: null,
+        runOutputTps: null,
         steeringMessageIds: {},
 
         addMessage: (msg) => set(d => {
             const existing = d.messages.findIndex(item => item.uuid === msg.uuid);
             if (existing >= 0) d.messages[existing] = msg;
-            else d.messages.push(msg);
+            else {
+                if (isInstructionalUserMessage(msg)) {
+                    d.runOutputTps = null;
+                    d.tokenWarning = null;
+                }
+                d.messages.push(msg);
+            }
         }),
         appendStreamDelta: (delta) => set(d => {
             // 首次收到 stream_delta 时，创建占位 assistant 消息
@@ -298,6 +307,7 @@ export const useMessageStore = create<MessageStoreState>()(
                 }));
                 d.tokenBudgetState = null;
                 d.tokenWarning = null;
+                d.runOutputTps = null;
             });
         },
         reconcileCommittedRun: (replaceAfterMessageId, messages) => {
@@ -333,7 +343,8 @@ export const useMessageStore = create<MessageStoreState>()(
                 d.thinkingContent = '';
                 resolvedToolUseIds.forEach(id => d.activeToolCalls.delete(id));
                 d.tokenBudgetState = null;
-                d.tokenWarning = null;
+                // 正常占用率是最近一次请求的快照，结算后保留。
+                if (d.tokenWarning?.warningLevel !== 'normal') d.tokenWarning = null;
                 reconciled = true;
             });
             if (reconciled) {
@@ -409,11 +420,16 @@ export const useMessageStore = create<MessageStoreState>()(
                 d.activeToolCalls.clear();
                 d.tokenBudgetState = null;
                 d.tokenWarning = null;
+                d.runOutputTps = null;
             });
         },
         rewindToMessage: (messageId) => set(d => {
             const idx = d.messages.findIndex(m => m.uuid === messageId);
-            if (idx >= 0) d.messages.splice(idx + 1);
+            if (idx >= 0) {
+                d.messages.splice(idx + 1);
+                d.runOutputTps = null;
+                d.tokenWarning = null;
+            }
         }),
         setTokenBudgetState: (state) => set(d => { d.tokenBudgetState = state; }),
         clearTokenBudgetState: () => set(d => { d.tokenBudgetState = null; }),

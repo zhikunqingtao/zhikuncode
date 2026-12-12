@@ -49,6 +49,12 @@ public interface QueryMessageHandler {
     /** 使用量统计 */
     default void onUsage(Usage usage) {}
 
+    /** 本次响应的生成时间，未取得有效流式样本时为 0。 */
+    default void onUsage(Usage usage, long generationNanos) { onUsage(usage); }
+
+    /** 即将发送的请求输入估算，包含系统提示和工具定义。 */
+    default void onContextUsage(int currentTokens, int maxTokens) {}
+
     /** 循环迭代开始 */
     default void onTurnStart(int turnNumber) {}
 

@@ -12,6 +12,11 @@ public interface StreamChatCallback {
     /** 收到流式事件（TextDelta/ToolUseStart/ThinkingDelta 等） */
     void onEvent(LlmStreamEvent event);
 
+    /** 同一次响应读取中的事件共享正数批次标识，0 表示没有批次信息。 */
+    default void onEvent(LlmStreamEvent event, long readBatch) {
+        onEvent(event);
+    }
+
     /** 流正常结束 */
     void onComplete();
 
