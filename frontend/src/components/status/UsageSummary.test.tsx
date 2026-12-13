@@ -71,6 +71,23 @@ it('updates on settled steps and retains the weighted speed and window after rec
     expect(session).toHaveTextContent('≈¥1.02');
 });
 
+it('shows the last reported input share without rounding a nearly full window to 100%', () => {
+    useMessageStore.getState().restoreSessionSnapshot([user('q')], []);
+    render(<UsageSummary sessionId="s" />);
+    expect(screen.getByTitle('等待模型上报输入量')).toHaveTextContent('—');
+    const report = (currentTokens: number) => act(() => {
+        dispatch({ ...context, currentTokens, maxTokens: 1_000_000, usagePercent: currentTokens / 10_000 });
+    });
+    report(998_150);
+    expect(screen.getByTitle(/最近一次成功请求上报的输入量/)).toHaveTextContent('99.8%');
+    report(999_999);
+    expect(screen.getByText('>99.9%')).toBeInTheDocument();
+    report(1_000_000);
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    report(100);
+    expect(screen.getByText('<0.1%')).toBeInTheDocument();
+});
+
 it('restores the current estimate independently of incomplete session pricing', () => {
     const latest = answer('a2', 100, 0.32);
     useMessageStore.getState().restoreSessionSnapshot([

@@ -9,6 +9,13 @@ const cny = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFr
 const detailedCny = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 8 });
 const icon = 'hidden min-[375px]:max-md:block lg:block';
 
+function contextPercent(percent: number | null) {
+    if (percent === null) return '—';
+    if (percent > 0 && percent < 0.1) return '<0.1%';
+    if (percent > 99.9 && percent < 100) return '>99.9%';
+    return rate.format(percent / 100);
+}
+
 function estimatedPrice(cost: number) {
     if (cost > 0 && cost < 0.01) return '<¥0.01';
     return `≈¥${cost >= 1000 ? compact.format(cost) : cny.format(cost)}`;
@@ -42,8 +49,8 @@ export function UsageSummary({ sessionId }: { sessionId: string }) {
     if (messages.length === 0) return null;
     const percent = context ? Math.min(100, Math.max(0, context.usagePercent)) : null;
     const contextTitle = context
-        ? `最近一次请求的上下文估算\n已用 ${context.currentTokens.toLocaleString()} / ${context.maxTokens.toLocaleString()} tok\n剩余 ${Math.max(0, context.maxTokens - context.currentTokens).toLocaleString()} tok`
-        : '等待模型请求';
+        ? `最近一次成功请求上报的输入量 / 当次模型配置窗口\n${context.currentTokens.toLocaleString()} / ${context.maxTokens.toLocaleString()} tok`
+        : '等待模型上报输入量';
 
     return (
         <div role="group" aria-label="模型用量"
@@ -52,7 +59,7 @@ export function UsageSummary({ sessionId }: { sessionId: string }) {
                 md:max-lg:grid md:max-lg:grid-cols-[auto_auto] md:max-lg:gap-y-0
                 md:max-[820px]:text-[11px] lg:gap-2 lg:px-2 xl:gap-4 xl:px-3 xl:text-[13px]">
             <div className="grid gap-y-1 md:max-lg:flex md:max-lg:gap-1.5">
-                <span className="flex items-center gap-1" title="本轮平均输出速度，按已完成的流式请求统计">
+                <span className="flex items-center gap-1" title="本轮平均输出速度，按有效流式请求的输出总量和接收总时长估算（从响应体首字节到流结束）">
                     <span className="sr-only">输出速度</span>
                     <Gauge size={14} aria-hidden="true" className={`${icon} text-t2`} />
                     <span>{speed == null ? '— tok/s' : `${compact.format(speed)} tok/s`}</span>
@@ -63,7 +70,7 @@ export function UsageSummary({ sessionId }: { sessionId: string }) {
                         <circle cx="8" cy="8" r="6" className="text-accent2-ink" pathLength="100" strokeDasharray={`${percent} 100`} transform="rotate(-90 8 8)" />
                     </svg>}
                     <span className="text-t2">上下文</span>
-                    <span>{percent === null ? '—' : percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`}</span>
+                    <span>{contextPercent(percent)}</span>
                 </span>
             </div>
             <div className="grid gap-y-1 border-x border-hairline px-1.5 text-center

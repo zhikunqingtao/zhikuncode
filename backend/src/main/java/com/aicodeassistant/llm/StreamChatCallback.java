@@ -20,6 +20,11 @@ public interface StreamChatCallback {
     /** 流正常结束 */
     void onComplete();
 
+    /** 从首次读取响应体到流正常结束的纳秒数，0 表示无有效计时。 */
+    default void onComplete(long streamNanos) {
+        onComplete();
+    }
+
     /** 流异常终止 */
     void onError(Throwable error);
 }

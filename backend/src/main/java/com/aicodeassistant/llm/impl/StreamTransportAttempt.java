@@ -31,7 +31,7 @@ final class StreamTransportAttempt extends EventListener {
     private boolean terminal;
     private boolean progress;
     private int status;
-    private long firstByteMillis = -1;
+    private long firstByteElapsedNanos = -1;
     private long headersMillis = -1;
     private long requestBodyDeclaredBytes = -1;
     private long requestBodyCompletedBytes = -1;
@@ -120,7 +120,7 @@ final class StreamTransportAttempt extends EventListener {
             @Override public long read(Buffer sink, long count) throws IOException {
                 long read = super.read(sink, count);
                 if (read > 0) {
-                    if (firstByteMillis < 0) firstByteMillis = elapsedMillis();
+                    if (firstByteElapsedNanos < 0) firstByteElapsedNanos = System.nanoTime() - startedNanos;
                     bytes += read;
                 }
                 return read;
@@ -148,7 +148,7 @@ final class StreamTransportAttempt extends EventListener {
                 if (terminal) return;
                 terminal = true;
                 outcome = "completed";
-                delegate.onComplete();
+                delegate.onComplete(firstByteElapsedNanos < 0 ? 0 : System.nanoTime() - startedNanos - firstByteElapsedNanos);
             }
             @Override public void onError(Throwable failure) {
                 if (terminal) return;
@@ -186,6 +186,7 @@ final class StreamTransportAttempt extends EventListener {
 
     void logFinished() {
         long elapsed = elapsedMillis();
+        long firstByteMillis = firstByteElapsedNanos < 0 ? -1 : TimeUnit.NANOSECONDS.toMillis(firstByteElapsedNanos);
         String bodyState = requestBodyEndMillis >= 0 ? "completed"
                 : requestBodyStartMillis < 0 ? "not_started"
                 : requestFailedMillis >= 0 ? "failed" : "unfinished";

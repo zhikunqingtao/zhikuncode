@@ -239,10 +239,17 @@ class GenerationTransportReplayTest {
         var callback = transport.callback(capture);
         var input = new Buffer().writeUtf8("one\ntwo\n");
         try (var source = transport.source(ResponseBody.create(input, null, -1L))) {
-            callback.onEvent(new LlmStreamEvent.ThinkingDelta(source.readUtf8LineStrict()));
+            long beforeRead = System.nanoTime();
+            String first = source.readUtf8LineStrict();
+            long afterRead = System.nanoTime();
+            callback.onEvent(new LlmStreamEvent.ThinkingDelta(first));
             callback.onEvent(new LlmStreamEvent.TextDelta(source.readUtf8LineStrict()));
             input.writeUtf8("three\n");
             callback.onEvent(new LlmStreamEvent.TextDelta(source.readUtf8LineStrict()));
+            long minimum = System.nanoTime() - afterRead;
+            callback.onComplete();
+            assertThat(capture.streamNanos).isBetween(minimum, System.nanoTime() - beforeRead);
+            assertThat(capture.completions).isOne();
         }
         assertThat(capture.events).containsExactly(new LlmStreamEvent.ThinkingDelta("one"),
                 new LlmStreamEvent.TextDelta("two"), new LlmStreamEvent.TextDelta("three"));
@@ -315,12 +322,17 @@ class GenerationTransportReplayTest {
         final List<Long> batches = new ArrayList<>();
         Throwable failure;
         int completions;
+        long streamNanos;
         @Override public void onEvent(LlmStreamEvent event) { events.add(event); }
         @Override public void onEvent(LlmStreamEvent event, long readBatch) {
             batches.add(readBatch);
             onEvent(event);
         }
         @Override public void onComplete() { completions++; }
+        @Override public void onComplete(long streamNanos) {
+            this.streamNanos = streamNanos;
+            StreamChatCallback.super.onComplete(streamNanos);
+        }
         @Override public void onError(Throwable error) { failure = error; }
     }
 

@@ -896,8 +896,7 @@ public class QueryEngine {
             // 始终使用 effectiveModel 的实际窗口（处理 fallback 降级场景）
             int effectiveContextWindow = modelRegistry.getContextWindowForModel(effectiveModel);
             double tokenCharRatio = modelRegistry.getTokenCharRatio(effectiveModel);
-            var budget = historyInputBudget(config, effectiveContextWindow, tokenCharRatio, effectiveMaxTokens);
-            int inputBudget = budget.available();
+            int inputBudget = historyInputBudget(config, effectiveContextWindow, tokenCharRatio, effectiveMaxTokens);
             var handoff = handoffProjection(config,state,effectiveModel,inputBudget,tokenCharRatio);
             int historyBudget = inputBudget - handoff.reservedTokens();
             // Recovery must use the actually selected model; retain this phase's shared deadline.
@@ -1051,7 +1050,6 @@ public class QueryEngine {
                 break;
             }
             state.assertPersistenceHealthy();
-            handler.onContextUsage(finalCheck.estimatedTokens() + budget.systemAndTools(), effectiveContextWindow);
             // Snapshot the history that produced this request; streaming/steering may mutate state later.
             final int sentHistoryTokens = tokenCounter.estimateTokens(
                     CompactionHistory.forRequest(state.getMessages()), effectiveModel);
@@ -1393,6 +1391,9 @@ public class QueryEngine {
 
             if (observedRawUsage != null) {
                 // 本响应已在持久化前收敛进 state.observedUsage；这里只做回调与事件，不再重复相加。
+                if (collector.attemptReportedUsage && observedRawUsage.inputTokens() > 0) {
+                    handler.onContextUsage(observedRawUsage.inputTokens(), effectiveContextWindow);
+                }
                 handler.onUsage(assistantMessage.usage(), collector.generationNanos);
                 if (eventRunId != null && runTracker != null) {
                     runTracker.recordEvent(eventRunId, "cost_snapshot", Map.of(
@@ -1940,23 +1941,21 @@ public class QueryEngine {
         return handoffContext.project(state.getToolUseContext(),model,budget,ratio,available);
     }
 
-    private record HistoryInputBudget(int available, int systemAndTools) {}
-
-    private HistoryInputBudget historyInputBudget(QueryConfig config, int window, double ratio, int outputTokens) {
+    private int historyInputBudget(QueryConfig config, int window, double ratio, int outputTokens) {
         int system = config.systemPrompt() == null ? 0 : (int)(config.systemPrompt().length() / ratio);
         int tools = 0;
         if (config.toolDefinitions() != null && !config.toolDefinitions().isEmpty()) {
             try { tools = (int)(objectMapper.writeValueAsString(config.toolDefinitions()).length() / ratio); }
             catch (Exception e) { tools = config.toolDefinitions().size() * 200; }
         }
-        return new HistoryInputBudget(window - outputTokens - system - tools - (int)(window * .05), system + tools);
+        return window - outputTokens - system - tools - (int)(window * .05);
     }
 
     private CompactionContext prepareCompactionContext(QueryConfig config, QueryLoopState state, String model,
                                                        List<Message> protectedTail, boolean newPhase) {
         int window = modelRegistry.getContextWindowForModel(model);
         double ratio = modelRegistry.getTokenCharRatio(model);
-        int budget = historyInputBudget(config, window, ratio, state.getEffectiveMaxTokens(config.maxTokens())).available();
+        int budget = historyInputBudget(config, window, ratio, state.getEffectiveMaxTokens(config.maxTokens()));
         budget -= handoffProjection(config,state,model,budget,ratio).reservedTokens();
         budget = state.contextRecoveryBudget(model, budget);
         if (!protectedTail.isEmpty()) budget -= tokenCounter.estimateTokens(protectedTail, model);
@@ -2720,9 +2719,15 @@ public class QueryEngine {
 
         @Override
         public void onComplete() {
+            // 未提供传输计时的 Provider 仍从首段有效输出开始计时。
+            onComplete(outputBatches > 1 ? System.nanoTime() - firstOutputNanos : 0);
+        }
+
+        @Override
+        public void onComplete(long streamNanos) {
             if (terminalError != null) return;
             // 单批输出无法区分生成时间和收尾开销。
-            if (attemptReportedUsage && outputBatches > 1) generationNanos = System.nanoTime() - firstOutputNanos;
+            if (attemptReportedUsage && outputBatches > 1 && streamNanos > 0) generationNanos = streamNanos;
             flushTextBlock();
         }
 

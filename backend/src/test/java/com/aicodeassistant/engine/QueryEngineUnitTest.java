@@ -1935,7 +1935,7 @@ class QueryEngineUnitTest {
         }
 
         @Test
-        void contextEstimateUsesFinalPayloadAndEffectiveWindowWithoutOutputOrSafetyReserves() {
+        void contextUsesReportedInputOnceWithTheEffectiveModelWindow() {
             var config = QueryConfig.withDefaults("mock-model", "12345678", List.of(bashTool),
                     List.of(Map.of("name", "Bash")), 8192, 200000, new ThinkingConfig.Disabled(), 10, "test");
             when(modelTierService.resolveModel(anyString(), anyList())).thenReturn("fallback");
@@ -1947,12 +1947,40 @@ class QueryEngineUnitTest {
                     .thenAnswer(inv -> new TokenBudgetGuard.FinalBudgetResult(
                             inv.getArgument(0), Set.of(), Set.of(), 123, available, true, ""));
             handler = spy(new TestHandler());
+            var usage = new Usage(99_815, 50, 93_000, 500);
             script((call, callback) -> {
-                verify(handler).onContextUsage(135, 100000);
-                finish(callback, "end_turn", new LlmStreamEvent.TextDelta("done"));
+                verify(handler, never()).onContextUsage(anyInt(), anyInt());
+                callback.onEvent(new LlmStreamEvent.TextDelta("done"));
+                callback.onEvent(new LlmStreamEvent.MessageDelta(usage, "end_turn"));
+                callback.onComplete();
             });
             assertThat(queryEngine.execute(config, buildState("question"), handler).isSuccess()).isTrue();
-            verify(handler).onUsage(any(), eq(0L));
+            verify(handler).onContextUsage(99_815, 100000);
+            verify(handler).onUsage(usage, 0L);
+        }
+
+        @Test
+        void retryWithoutUsageDoesNotReuseFailedAttemptForContextOrSpeed() {
+            handler = spy(new TestHandler());
+            doAnswer(inv -> {
+                Supplier<?> attempt = inv.getArgument(0);
+                org.junit.jupiter.api.Assertions.assertThrows(LlmApiException.class, attempt::get);
+                return attempt.get();
+            }).when(apiRetryService).executeWithRetry(any(), anyString(), anyString(), any());
+            script((call, callback) -> {
+                if (call == 1) {
+                    callback.onEvent(new LlmStreamEvent.MessageDelta(new Usage(400, 5, 0, 0), null));
+                    callback.onError(new LlmApiException("retry", true));
+                    return;
+                }
+                callback.onEvent(new LlmStreamEvent.TextDelta("part"), 10);
+                callback.onEvent(new LlmStreamEvent.TextDelta("two"), 20);
+                callback.onEvent(new LlmStreamEvent.MessageDelta(null, "end_turn"));
+                callback.onComplete(1_000_000L);
+            });
+            assertThat(queryEngine.execute(buildConfig(), buildState("question"), handler).isSuccess()).isTrue();
+            verify(handler, never()).onContextUsage(anyInt(), anyInt());
+            verify(handler, never()).onUsage(any(), longThat(nanos -> nanos > 0));
         }
 
         @Test
@@ -1964,7 +1992,7 @@ class QueryEngineUnitTest {
                 callback.onEvent(new LlmStreamEvent.TextDelta("one"), 120);
                 callback.onEvent(new LlmStreamEvent.TextDelta("two"), 120);
                 callback.onEvent(new LlmStreamEvent.MessageDelta(usage, "end_turn"), 240);
-                callback.onComplete();
+                callback.onComplete(1_000_000L);
             });
             assertThat(queryEngine.execute(buildConfig(), buildState("question"), handler).isSuccess()).isTrue();
             verify(handler).onThinkingDelta("think");
@@ -1984,11 +2012,15 @@ class QueryEngineUnitTest {
                 else {
                     callback.onEvent(new LlmStreamEvent.ThinkingDelta("think"), 120);
                     callback.onEvent(new LlmStreamEvent.TextDelta("done"), 240);
-                    finish(callback, "end_turn");
+                    callback.onEvent(new LlmStreamEvent.MessageDelta(new Usage(20, 7, 0, 0), "end_turn"));
+                    callback.onComplete(2_000_000_000L);
                 }
             });
             assertThat(queryEngine.execute(buildConfig(), buildState("question"), handler).isSuccess()).isTrue();
-            verify(handler, times(2)).onUsage(eq(new Usage(10, 5, 0, 0)), longThat(nanos -> nanos > 0));
+            verify(handler).onUsage(eq(new Usage(10, 5, 0, 0)), longThat(nanos -> nanos > 0));
+            verify(handler).onUsage(new Usage(20, 7, 0, 0), 2_000_000_000L);
+            verify(handler).onContextUsage(10, 200000);
+            verify(handler).onContextUsage(20, 200000);
         }
 
         @Test
@@ -2056,6 +2088,7 @@ class QueryEngineUnitTest {
         @Test
         @DisplayName("显式零值算一次报告：状态 KNOWN，总量为 0 也不估算")
         void explicitZeroUsageCountsAsReported() {
+            handler = spy(new TestHandler());
             script((call, callback) -> {
                 callback.onEvent(new LlmStreamEvent.TextDelta("answer"));
                 callback.onEvent(new LlmStreamEvent.MessageDelta(new Usage(0, 0, 0, 0), "end_turn"));
@@ -2068,6 +2101,7 @@ class QueryEngineUnitTest {
             assertThat(result.isSuccess()).isTrue();
             assertThat(state.getObservedUsage().totalTokens()).isZero();
             assertThat(state.observationStatus()).isEqualTo(QueryLoopState.ObservationStatus.KNOWN);
+            verify(handler, never()).onContextUsage(anyInt(), anyInt());
             assertThat(handler.usageEvents).hasSize(1);
             verify(runTracker).recordEventBestEffort(eq(run.id()), eq("llm_call_completed"), any());
             verify(runTracker, never()).recordEventBestEffort(eq(run.id()), eq("llm_call_failed"), any());
