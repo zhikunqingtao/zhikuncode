@@ -406,6 +406,25 @@ class MergePackageServiceTest {
             assertThat(f.jdbc.queryForObject("SELECT content_json FROM messages WHERE session_id='A'", String.class)).isEqualTo(original);
         } finally { Files.deleteIfExists(output); }
     }
+    @Test void currentBackgroundReceiptStillYieldsAgentOutputForMerge() throws Exception {
+        var f = new MergeFixture(root);
+        Path output = Files.createTempFile("agent-current-", "-output.txt");
+        try {
+            Files.writeString(output, "CURRENT_ASYNC_RESULT");
+            f.message("A", "placeholder");
+            // 与 AgentTool 后台回执一致：说明行在前，路径为最后一行且无结尾换行
+            String receipt = "Agent launched in background.\nAgent ID: agent-current\n"
+                    + "Status: running. The output file below is written only after the agent finishes; "
+                    + "do not Sleep, poll, or Read it meanwhile.\nOutput file: " + output;
+            var content = List.of(
+                    Map.of("type", "tool_use", "id", "current-call", "name", "Agent", "input", Map.of("run_in_background", true)),
+                    Map.of("type", "tool_result", "toolUseId", "current-call", "content", receipt));
+            f.jdbc.update("UPDATE messages SET content_json=? WHERE session_id='A'", f.json.writeValueAsString(content));
+            var bundle = f.packages.build(f.packages.packagePath("E", UUID.randomUUID().toString()), List.of("A", "B"), () -> {});
+            var asset = bundle.assets().stream().filter(a -> a.originalPath().equals(output.toString()) && a.status().equals("copied")).findFirst().orElseThrow();
+            assertThat(Files.readString(Path.of(asset.copiedPath()))).isEqualTo("CURRENT_ASYNC_RESULT");
+        } finally { Files.deleteIfExists(output); }
+    }
     @Test void checkpointDeduplicationKeepsChangedVersionsAndEarlierTrimmedMessages() throws Exception {
         var f = new MergeFixture(root);
         f.sessions.registerSubAgentSession("child", root.toString(), "A");

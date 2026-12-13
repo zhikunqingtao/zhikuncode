@@ -90,6 +90,10 @@ class MeooCliClientTest {
             assertThat(result.path("version").asText()).isEqualTo("1");
             assertThat(result.path("accessUrl").asText()).isEqualTo("https://site.meoo.pub");
         }
+        // 构建过程的超长 stderr 被截断不影响完整的 stdout JSON：已成功的发布不能被报成失败。
+        String success="{\"success\":true,\"release\":{\"status\":\"success\",\"mode\":\"static\",\"version\":\"2\",\"accessUrl\":\"https://site.meoo.pub\"}}";
+        when(runner.runIsolated(any(),any())).thenReturn(new ManagedProcessRunner.Result(0,success,"build log...",false,true,false,false,true,1,false));
+        assertThat(cli.execute(List.of("deploy"),root,root,ctx).path("version").asText()).isEqualTo("2");
         for(String output:List.of(
             "{\"success\":true,\"data\":{\"version\":1,\"accessUrl\":\"https://site.meoo.pub\"}}",
             "{\"success\":true,\"release\":{\"status\":\"failed\",\"version\":1,\"accessUrl\":\"https://site.meoo.pub\"}}")) {

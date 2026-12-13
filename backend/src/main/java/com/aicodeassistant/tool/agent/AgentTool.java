@@ -80,9 +80,15 @@ public class AgentTool implements Tool {
                 - Always include a short description (3-5 words) summarizing what the agent will do
                 - Launch multiple agents concurrently whenever possible, to maximize performance; \
                 to do that, use a single message with multiple tool uses
-                - When the agent is done, it will return a single message back to you. The result \
+                - A foreground agent returns a single message back to you when it is done. The result \
                 returned by the agent is not visible to the user. To show the user the result, \
                 you should send a text message back to the user with a concise summary of the result.
+                - With `run_in_background: true` the call returns immediately with the agent ID and \
+                the path where the result will be saved. That file is written only when the agent \
+                finishes, so do not Sleep, poll, or Read it while the agent runs. Continue any independent work; when only waiting remains, give \
+                a short progress note and end your turn: completed results are delivered to you \
+                automatically. If your next step depends on one agent's result and you have nothing \
+                else to do, run it in the foreground instead.
                 - Each Agent invocation starts fresh \u2014 provide a complete task description.
                 - Treat the agent's output as evidence: check key claims against the goal and verify them before reporting them as fact
                 - Clearly tell the agent whether you expect it to write code or just to do \
@@ -163,7 +169,6 @@ public class AgentTool implements Tool {
     @Override
     public ToolResult call(ToolInput input, ToolUseContext context) {
         String prompt = input.getString("prompt");
-        String description = input.getString("description", "sub-agent task");
         String agentType = input.getString("subagent_type", null);
         String model = input.getString("model", null);
         boolean runInBackground = input.getBoolean("run_in_background", false);
@@ -191,13 +196,19 @@ public class AgentTool implements Tool {
 
             if (runInBackground) {
                 result = subAgentExecutor.executeAsync(request, context);
-                // 异步模式: 返回启动信息
+                // 异步模式: 返回启动信息，不回显模型提供的 prompt/description。
+                // "Output file: <path>" 必须保持独立一行且格式不变：MergePackageService
+                // 以首个 ^Output file: 行采集后台代理产物，回执中在它之前只能出现固定文本，
+                // 否则模型可控文本可伪造路径行；自动送达关闭时它也是唯一的取回途径。
+                // 文件在代理结束后才写入，说明文字明确禁止运行期间 Sleep + Read 轮询。
                 return ToolResult.success(
                         "Agent launched in background.\n" +
                         "Agent ID: " + agentId + "\n" +
-                        "Output file: " + result.outputFile() + "\n" +
-                        "Description: " + description + "\n" +
-                        "Prompt: " + prompt);
+                        "Status: running. The output file below is written only after the agent " +
+                        "finishes; do not Sleep, poll, or Read it meanwhile. Continue independent " +
+                        "work, or end your turn with a short progress note so tracked results can " +
+                        "be delivered automatically.\n" +
+                        "Output file: " + result.outputFile());
             } else {
                 result = subAgentExecutor.executeSync(request, context);
                 // 根据 Agent 状态返回对应类型的 ToolResult

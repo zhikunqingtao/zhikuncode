@@ -48,6 +48,10 @@ class CoordinatorPromptBuilderTest {
         assertFalse(prompt.contains("通过 SendMessage 继续"));
         assertFalse(prompt.contains("仍处于活动状态"));
         assertFalse(prompt.contains("Agent not found"));
+        // 等待后台 worker 不轮询；Coordinator 模式也保留并行工具调用规则
+        assertTrue(prompt.contains("等待后台 worker 时不要用 Sleep 或 Read 轮询"));
+        assertTrue(prompt.contains("### 并行工具调用"));
+        assertTrue(prompt.contains("在同一轮一次发出"));
     }
 
     @Test

@@ -276,10 +276,12 @@ class QueryEngineErrorRecoveryTest {
         assertThat(results.getFirst().content()).isEqualTo(failure.content());
         ArgumentCaptor<LoopContext> contexts = ArgumentCaptor.forClass(LoopContext.class);
         verify(strategy, times(2)).evaluate(contexts.capture());
-        assertThat(contexts.getAllValues()).extracting(LoopContext::consecutiveErrors).containsExactly(6, 6);
-        assertThat(recoveryHints()).hasSize(1);
+        // Only call-0-0 actually ran; its five never-started siblings are recorded but must not
+        // inflate the streak, so one real failure no longer triggers the recovery strategy.
+        assertThat(contexts.getAllValues()).extracting(LoopContext::consecutiveErrors).containsExactly(1, 1);
+        assertThat(recoveryHints()).isEmpty();
         verify(handler, times(6)).onToolResult(anyString(), any());
-        verify(handler).onTurnEnd(1, "switch_strategy");
+        verify(handler, never()).onTurnEnd(anyInt(), eq("switch_strategy"));
         verify(handler).onTurnEnd(2, "end_turn");
         verify(handler, never()).onError(any());
         List<Message> replay = CompactionHistory.forRequest(List.copyOf(persisted));

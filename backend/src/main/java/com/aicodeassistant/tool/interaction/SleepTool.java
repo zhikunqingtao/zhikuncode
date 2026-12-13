@@ -38,6 +38,10 @@ public class SleepTool implements Tool {
                 Use this when the user tells you to sleep or rest, when you have nothing to \
                 do, or when you're waiting for something.
                 
+                Do not use this to wait for background agents started with the Agent tool: \
+                their results are delivered automatically once you end your turn, and sleeping \
+                then reading their output file only repeats failed reads.
+
                 You can call this concurrently with other tools \u2014 it won't interfere with them.
                 
                 Prefer this over `Bash(sleep ...)` \u2014 it doesn't hold a shell process.

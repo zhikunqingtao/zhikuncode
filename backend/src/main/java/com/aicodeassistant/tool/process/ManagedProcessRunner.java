@@ -373,7 +373,11 @@ public class ManagedProcessRunner {
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
             boolean cancelled=activeProcess.cancelled().get();
             Result result = new Result(cancelled?130:(completed ? process.exitValue() : 137),
-                    preview(out.text()), preview(err.text()), out.truncated(), err.truncated(),
+                    preview(out.text()), preview(err.text()),
+                    // 预览省略了中间内容也算截断：ChangedLineResolver/MeooCliClient 等机读消费者
+                    // 据此拒绝不完整输出，不能把缺了中段的文本当完整结果解析。
+                    out.truncated() || out.text().length() > maxPreviewChars,
+                    err.truncated() || err.text().length() > maxPreviewChars,
                     !completed&&!cancelled, cancelled, terminationConfirmed, elapsedMs,
                     descendantsUnavailable(process));
             recordProcessEvent(request.runId(), "process_finished", request.toolUseId(), () -> Map.of(
@@ -778,8 +782,31 @@ public class ManagedProcessRunner {
         }
     }
 
-    private String preview(String value) {
-        return value.length() <= maxPreviewChars ? value : value.substring(0, maxPreviewChars);
+    /**
+     * Bounded preview keeping both ends: build and test failures put their summary at the tail,
+     * so a head-only cut hides why a command failed and invites full re-runs.
+     */
+    String preview(String value) {
+        if (value.length() <= maxPreviewChars) return value;
+        // The marker counts against the budget, so a preview never exceeds maxPreviewChars.
+        // Its digit count is bounded by value.length(), so the final marker is never longer.
+        int markerBudget = previewMarker(value.length()).length();
+        int budget = maxPreviewChars - markerBudget;
+        if (budget < 3) {
+            int end = maxPreviewChars;
+            if (end > 0 && Character.isHighSurrogate(value.charAt(end - 1))) end--;
+            return value.substring(0, end);
+        }
+        int head = budget / 3;
+        int tailStart = value.length() - (budget - head);
+        // Never split a surrogate pair at either cut; both adjustments only shrink the preview.
+        if (Character.isHighSurrogate(value.charAt(head - 1))) head--;
+        if (Character.isLowSurrogate(value.charAt(tailStart))) tailStart++;
+        return value.substring(0, head) + previewMarker(tailStart - head) + value.substring(tailStart);
+    }
+
+    private static String previewMarker(int omittedChars) {
+        return "\n...[preview truncated: " + omittedChars + " chars omitted]...\n";
     }
     private static void closeQuietly(java.io.Closeable closeable) { try { closeable.close(); } catch (Exception ignored) {} }
     private static String executableCategory(List<String> command) {

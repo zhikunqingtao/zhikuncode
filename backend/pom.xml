@@ -306,6 +306,18 @@
                     <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
                     <!-- 输出重定向：保持测试日志完整性 -->
                     <redirectTestOutputToFile>false</redirectTestOutputToFile>
+                    <!--
+                        测试 JVM 不继承宿主运行配置：本地 .env 的 ALLOW_PRIVATE_NETWORK=true 会让
+                        RemoteAccessSecurityFilter 放行所有请求，使 SecurityFilterIntegrationTest 假红；
+                        LOG_DIR 会让测试日志混入正在运行的服务日志。
+                        environmentVariables 只对 fork 出的测试 JVM 生效，故显式固定 forkCount，
+                        避免 -DforkCount=0 时静默回退为继承宿主环境。
+                    -->
+                    <forkCount>1</forkCount>
+                    <environmentVariables>
+                        <ALLOW_PRIVATE_NETWORK>false</ALLOW_PRIVATE_NETWORK>
+                        <LOG_DIR>${project.build.directory}/test-logs</LOG_DIR>
+                    </environmentVariables>
                 </configuration>
             </plugin>
         </plugins>

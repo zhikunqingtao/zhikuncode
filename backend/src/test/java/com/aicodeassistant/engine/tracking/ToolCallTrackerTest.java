@@ -109,6 +109,37 @@ class ToolCallTrackerTest {
     }
 
     @Test
+    void siblingsDiscardedBeforeStartNeitherCountNorResetRealErrors() {
+        ToolCallTracker tracker = new ToolCallTracker();
+        tracker.record("Bash", ToolResult.failed(
+                ToolResult.ToolFailureType.PROCESS, "PROCESS_EXIT_NONZERO", "exit 1",
+                ToolResult.Retryability.NEVER, ToolResult.EffectState.UNKNOWN, 1, java.util.Map.of()));
+        for (int i = 0; i < 3; i++) {
+            tracker.record("Bash", ToolResult.cancelled("TOOL_DISCARDED", "Tool execution discarded",
+                    ToolResult.EffectState.NOT_STARTED));
+        }
+        tracker.record("Bash", ToolResult.cancelled("TOOL_NOT_STARTED", "Cancelled before execution",
+                ToolResult.EffectState.NOT_STARTED));
+
+        assertThat(tracker.getConsecutiveErrors()).isEqualTo(1);
+        assertThat(tracker.getTotalRecords()).isEqualTo(5);
+        assertThat(tracker.getRecentRecords(1).getFirst().recoveryRelevant()).isFalse();
+
+        recordFailures(tracker, 2);
+        assertThat(tracker.getConsecutiveErrors()).isEqualTo(3);
+    }
+
+
+    @Test
+    void cancellationAfterExecutionStartedStillEndsTheStreak() {
+        ToolCallTracker tracker = new ToolCallTracker();
+        recordFailures(tracker, 2);
+        tracker.record("Bash", ToolResult.cancelled("TOOL_DISCARDED", "discarded mid-run",
+                ToolResult.EffectState.UNKNOWN));
+        assertThat(tracker.getConsecutiveErrors()).isEqualTo(3);
+    }
+
+    @Test
     void resetClearsRecoveryHintAlongWithHistory() {
         ToolCallTracker tracker = new ToolCallTracker();
         recordFailures(tracker, 3);

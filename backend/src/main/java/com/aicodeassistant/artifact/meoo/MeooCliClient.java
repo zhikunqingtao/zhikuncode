@@ -25,7 +25,9 @@ public class MeooCliClient {
             List<String> cmd=new ArrayList<>(List.of(properties.getExecutable(),"--json")); cmd.addAll(arguments);
             var result=runner.runIsolated(new ManagedProcessRunner.Request(cmd,cwd,Duration.ofSeconds(properties.getTimeoutSeconds()),context.currentRunId(),context.toolUseId()),env);
             if(result.timedOut() || result.cancelled()) throw new MeooException("MEOO_REMOTE_RESULT_UNKNOWN");
-            if(result.stdoutTruncated() || result.stderrTruncated()) throw new MeooException("MEOO_OUTPUT_TRUNCATED");
+            // Only stdout carries the JSON contract (--json writes errors there too); a long stderr
+            // from a successful build must not turn a completed deploy into a reported failure.
+            if(result.stdoutTruncated()) throw new MeooException("MEOO_OUTPUT_TRUNCATED");
             JsonNode response=parse(result.stdout());
             if(result.exitCode()!=0 || !response.path("success").asBoolean()) {
                 String code=response.path("error").path("code").asText(response.path("code").asText());

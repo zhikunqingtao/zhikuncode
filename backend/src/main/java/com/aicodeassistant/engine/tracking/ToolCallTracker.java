@@ -46,10 +46,23 @@ public class ToolCallTracker {
 
     /** 依据结构化工具结果区分预期权限终态与真正需要恢复的系统错误。 */
     public void record(String toolName, ToolResult result) {
+        if (isNeverStarted(result)) {
+            // 同批前序失败后被丢弃、从未执行的工具：保留历史，但既不累加也不清零真实连续错误，
+            // 否则一次真实失败会被同批兄弟放大成多次，错误触发 SWITCH_STRATEGY。
+            history.add(new ToolCallRecord(toolName, false, result.failureCode(), Instant.now(), false));
+            return;
+        }
         boolean recoveryRelevant = result.isError()
                 && result.failureType() != ToolResult.ToolFailureType.PERMISSION;
         record(toolName, !result.isError(), result.isError() ? result.failureCode() : null,
                 recoveryRelevant);
+    }
+
+    private static boolean isNeverStarted(ToolResult result) {
+        return result.executionStatus() == ToolResult.ExecutionStatus.CANCELLED
+                && result.effectState() == ToolResult.EffectState.NOT_STARTED
+                && ("TOOL_DISCARDED".equals(result.failureCode())
+                        || "TOOL_NOT_STARTED".equals(result.failureCode()));
     }
 
     private void record(String toolName, boolean success, String errorMessage, boolean recoveryRelevant) {

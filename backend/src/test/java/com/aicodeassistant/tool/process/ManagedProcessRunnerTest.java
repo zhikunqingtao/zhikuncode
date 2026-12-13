@@ -564,4 +564,45 @@ class ManagedProcessRunnerTest {
             assertThat(cleanupCalls).hasValue(1);
         }
     }
+
+    @Test
+    void previewKeepsFailureSummaryAtTheTailAndMarksTruncation(@TempDir Path directory) throws Exception {
+        var managed = new ManagedProcessRunner();
+        ReflectionTestUtils.setField(managed, "maxPreviewChars", 300);
+        var result = managed.run(new ManagedProcessRunner.Request(
+                List.of("/bin/sh", "-c", "i=0; while [ $i -lt 200 ]; do echo noise-$i; i=$((i+1)); done; echo BUILD FAILURE"),
+                directory, Duration.ofSeconds(10), "preview-tail", "tool"));
+
+        assertThat(result.stdout()).startsWith("noise-0").contains("chars omitted").endsWith("BUILD FAILURE\n");
+        assertThat(result.stdout().length()).isLessThanOrEqualTo(300);
+        assertThat(result.stdoutTruncated()).isTrue();
+    }
+
+    @Test
+    void previewLeavesShortOutputUntouchedAndNeverSplitsSurrogates() {
+        var managed = new ManagedProcessRunner();
+        ReflectionTestUtils.setField(managed, "maxPreviewChars", 120);
+        assertThat(managed.preview("short")).isEqualTo("short");
+
+        // With a 120-char budget the head cut (24) and tail start (226) both land inside an
+        // emoji surrogate pair, forcing both adjustments.
+        String emoji = "\uD83D\uDE00";
+        String value = "a".repeat(23) + emoji + "x".repeat(200) + emoji + "z".repeat(49);
+        String preview = managed.preview(value);
+        assertThat(preview.length()).isLessThanOrEqualTo(120);
+        assertThat(preview).startsWith("a".repeat(23) + "\n").contains("chars omitted").endsWith("z".repeat(49));
+        for (int i = 0; i < preview.length(); i++) {
+            char c = preview.charAt(i);
+            if (Character.isHighSurrogate(c)) {
+                assertThat(i + 1 < preview.length() && Character.isLowSurrogate(preview.charAt(i + 1))).isTrue();
+            }
+            if (Character.isLowSurrogate(c)) {
+                assertThat(i > 0 && Character.isHighSurrogate(preview.charAt(i - 1))).isTrue();
+            }
+        }
+        for (int budget : new int[] {1, 2, 3, 30, 45}) {
+            ReflectionTestUtils.setField(managed, "maxPreviewChars", budget);
+            assertThat(managed.preview(value).length()).isLessThanOrEqualTo(budget);
+        }
+    }
 }
